@@ -1,6 +1,5 @@
-#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <shellapi.h>
+#include <shlobj.h>
 #include <cstring>
 bool copyFileList(const wchar_t *path, void *window) {
     auto bytes = (wcslen(path) + 1) * sizeof(wchar_t);
