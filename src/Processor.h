@@ -7,6 +7,7 @@ class Processor final : public AudioProcessor {
     Bank bank;
     CriticalSection state;
     std::atomic<int> revision{0}, command{0}, meter{404}, cursor{-1}, sent{0};
+    std::atomic<bool> follow{false};
     std::atomic<double> hostBpm{0};
     MidiKeyboardState keys;
     Processor()
@@ -23,6 +24,7 @@ class Processor final : public AudioProcessor {
     bool changed = false;
     std::atomic<int> manual{0}, gain{65};
     void controls() {
+        follow = bank.follow;
         manual = bank.host ? 0 : bank.tempo;
         gain = bank.power ? bank.volume : 0;
     }
@@ -48,7 +50,12 @@ class Processor final : public AudioProcessor {
         incoming.ensureSize(65536);
         rate = hz;
         piano.prepare(rate);
-        command = 2;
+        running = false;
+        cursor = -1;
+        index = 0;
+        tick = 0;
+        command = 0;
+        wasPlaying = false;
         expected = -1;
     }
     void releaseResources() override {
@@ -59,8 +66,10 @@ class Processor final : public AudioProcessor {
     }
     void stop(MidiBuffer &m, int pos) {
         for (int i = 0; i < 128; i++) {
-            if (sounding[i])
+            if (sounding[i]) {
                 m.addEvent(MidiMessage::noteOff(active.channel, i), pos);
+                ++sent;
+            }
             sounding[i] = false;
             lights[i] = false;
         }
@@ -71,6 +80,7 @@ class Processor final : public AudioProcessor {
         index = 0;
     }
     void processBlockBypassed(AudioBuffer<float> &a, MidiBuffer &m) override {
+        command.exchange(0);
         a.clear();
         m.clear();
         stop(m, 0);
@@ -81,23 +91,25 @@ class Processor final : public AudioProcessor {
         int frames = audio.getNumSamples();
         if (!frames)
             return;
-        bool reset = false;
-        if (auto *head = getPlayHead())
-            if (auto info = head->getPosition()) {
-                hostBpm = info->getBpm().orFallback(0.);
-                if (auto sig = info->getTimeSignature())
-                    if (sig->numerator > 0 && sig->numerator <= 64 && sig->denominator <= 64 &&
-                        sig->denominator > 0 && isPowerOfTwo(sig->denominator))
-                        meter = sig->numerator * 100 + sig->denominator;
-                bool playing = info->getIsPlaying();
-                reset = wasPlaying && !playing;
-                if (auto sample = info->getTimeInSamples()) {
-                    if (playing && wasPlaying && expected >= 0 && *sample != expected)
-                        reset = true;
-                    expected = *sample + frames;
-                }
-                wasPlaying = playing;
-            }
+        // Missing optional clock fields must not carry values from a previous block.
+        auto *head = getPlayHead();
+        auto info = head ? head->getPosition() : Optional<AudioPlayHead::PositionInfo>{};
+        double bpmNow = info ? info->getBpm().orFallback(0.) : 0.;
+        hostBpm = (bpmNow > 0 && bpmNow <= 1000) ? bpmNow : 0.;
+        int currentMeter = 404;
+        if (info)
+            if (auto sig = info->getTimeSignature())
+                if (sig->numerator > 0 && sig->numerator <= 64 && sig->denominator > 0 &&
+                    sig->denominator <= 64 && isPowerOfTwo(sig->denominator))
+                    currentMeter = sig->numerator * 100 + sig->denominator;
+        meter = currentMeter;
+        bool playing = info && info->getIsPlaying();
+        auto sample = info ? info->getTimeInSamples() : Optional<int64_t>{};
+        bool jumped = playing && wasPlaying && sample && expected >= 0 && *sample != expected;
+        bool reset = wasPlaying && (!playing || jumped);
+        bool startFromHost = follow.load() && playing && (!wasPlaying || jumped);
+        expected = sample ? *sample + frames : -1;
+        wasPlaying = playing;
         keys.processNextMidiBuffer(m, 0, frames, true);
         incoming.clear();
         incoming.swapWith(m);
@@ -111,6 +123,8 @@ class Processor final : public AudioProcessor {
             }
         }
         int cmd = command.exchange(0);
+        if (!cmd && startFromHost)
+            cmd = 1;
         if (reset || cmd) {
             stop(m, 0);
             running = cmd == 1 && active.length > 0;

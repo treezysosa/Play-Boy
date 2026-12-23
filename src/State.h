@@ -7,6 +7,7 @@ struct Bank {
     std::array<Pattern, 8> slots;
     int slot = 0, skin = 0, randomSkin = 0, tempo = 120, host = 1, channel = 1, output = 0, power = 1,
         volume = 65, repeatSong = 0;
+    bool follow = false;
     Pattern &current() { return slots[slot]; }
     Bank() {
         for (auto &p : slots) {
@@ -16,6 +17,7 @@ struct Bank {
     }
     std::unique_ptr<XmlElement> save() const {
         auto x = std::make_unique<XmlElement>("PlayBoy1");
+        x->setAttribute("followTransport", follow);
         int i = 0;
         for (int v : {slot, skin, randomSkin, tempo, host, channel, output, power, volume, repeatSong})
             x->setAttribute("v" + String(i++), v);
@@ -40,6 +42,7 @@ struct Bank {
         if (!x.hasTagName("PlayBoy1") || x.getNumChildElements() != 8)
             return false;
         int i = 0;
+        follow = x.getBoolAttribute("followTransport", false);
         for (int *v :
              {&slot, &skin, &randomSkin, &tempo, &host, &channel, &output, &power, &volume, &repeatSong})
             *v = x.getIntAttribute("v" + String(i++), -1);

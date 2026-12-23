@@ -116,7 +116,9 @@ class Roll : public Component {
         for (auto n : view.notes) {
             if (velocity ? abs(x(n.start) - e.x) < 6 : n.pitch == pitch && t >= n.start && t < n.end()) {
                 hit = i;
-                resizing = x(n.end()) - e.x <= 6;
+                // Leave a draggable body even for short notes at 16-bar zoom.
+                const int handle = clamp((x(n.end()) - x(n.start)) / 3, 1, 6);
+                resizing = !velocity && (e.mods.isAltDown() || x(n.end()) - e.x <= handle);
                 break;
             }
             ++i;
@@ -128,7 +130,7 @@ class Roll : public Component {
                 int start = t / grid * grid;
                 if (snap)
                     pitch = ScaleMap(p.s).nearest(pitch);
-                p.notes.push_back({start, pitch, grid, 96});
+                p.notes.push_back({start, pitch, grid == 1 ? ppq / 4 : grid, 96});
                 commit(p);
                 if (audition)
                     play(pitch);

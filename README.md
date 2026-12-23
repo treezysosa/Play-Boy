@@ -9,7 +9,7 @@ Windows 10/11 x64 VST3 instrument with a local MIDI generator and a synthesized 
 1. In a successful **Windows VST3** workflow, download and extract **PlayBoy-Windows-x64**. Close the DAW. Run the unsigned installer if you trust the build, or copy the entire PLAY BOY.vst3 bundle to the system Common Files VST3 folder. Keep the directory structure intact.
 2. In FL Studio, open Options → Manage plugins → Find installed plugins. Add PLAY BOY as a generator. Keep audio processing enabled while previewing.
 3. Choose a genre on the right. Set mood, root, scale and style. Choose Loop or Song. Selecting a bar length generates immediately. Other musical settings take effect on Generate. Existing notes stay editable while you set up a different sound.
-4. Click Generate, then Play Preview. Loop repeats until Stop. Song plays once unless Settings → Repeat song is on. The host clock supplies tempo, with a 120 BPM fallback. Manual accepts 40–240 BPM. Preview starts at the beginning of the pattern independently of the host play position. Stopping or seeking the host cancels active preview.
+4. Click Generate, then Play Preview. Loop repeats until Stop. Song plays once unless Settings → Repeat song is on. The host clock supplies tempo, with a 120 BPM fallback. Manual accepts 40–240 BPM. Preview starts at the beginning of the pattern independently of the host play position. Stopping or seeking the host cancels active preview by default. Settings → Follow transport starts the phrase from its beginning when the host starts or seeks. It does not seek within the phrase. In this mode closing the editor leaves playback running. Stop or Panic holds until the next start or seek. Missing host clock fields revert to 120 BPM and 4/4. Meter changes apply on generation.
 5. Edit the notes, use Regenerate Similar for a small pitch variation or select another of the eight slots. Switching slots stops the sequence.
 6. Click Export MIDI, save a .mid, then open the target instrument's Piano Roll in FL Studio and use its File → Import MIDI file command. Choose the melody track. This works without routing audio from PLAY BOY. Use the same procedure for FLEX, Serum, Omnisphere or any other instrument that receives Piano Roll notes. Check the project tempo and clip length after import because a host can ignore tempo events or trim trailing silence.
 
@@ -28,7 +28,7 @@ JUCE 8.0.6 supports a stereo synth with an event output bus. Its VST3 client for
 ## Editor
 
 - Drag knobs vertically. Piano volume and power affect only local audio. The keyboard plays velocity-sensitive notes. The audition toggle controls roll clicks.
-- Click an empty grid cell to insert. Click a note to select it. Shift-click toggles group membership. Drag the body to move or the right edge to change length. Drag a velocity stem to set the selection's velocity. Right-click a note to delete. Click a bar number to protect or release that bar.
+- Click an empty grid cell to insert. Click a note to select it. Shift-click toggles group membership. Drag the body to move or the right edge to change length. Alt-drag anywhere on a short note to resize. Drag a velocity stem to set the selection's velocity. Right-click a note to delete. Click a bar number to protect or release that bar.
 - Scroll for pitch, Shift-scroll or use horizontal scrolling for time after zooming. Fit resets the horizontal view and frames the pitches. Grid values are ticks. Free uses one tick. Scale snap governs inserted and moved pitches. Quantize snaps starts. Duplicate adds a copy one grid interval later. Same-pitch overlaps are trimmed at the next onset.
 - Bottom tools apply to selected notes or the phrase when selection is empty. Delete requires a selection. Edit / More adds inversion around the first pitch, upward transposition, grid displacement, alternating-bar responses, interval expansion, length variation, octave jumps, contrasting second half, quantization, duplication and reversal. Repeat motif uses bar one. Simpler drops alternating notes. Complex splits notes. Reset replaces the current pattern with defaults.
 - Notes, rhythm, velocity and octave locks protect the ordered pitch, onset/duration, velocity and pitch-register sequences. They can constrain note count during regeneration. Motif protects bar one. Protected bars use note start positions. Key and scale locks prevent changing those settings. Incompatible edits are rejected as a whole. Unlock before shortening protected material. Loading a whole bank and undo/redo restore their own locks.
@@ -48,9 +48,9 @@ Patterns last 4, 8 or 16 bars in the meter sampled on generation, defaulting to 
 | Humanize | Adds up to 50 ticks of delay and increases velocity spread. |
 | Motif repeat and development | Reuse opening-bar decisions or favour section changes. Style and song settings bias the balance. |
 | Subdivision | Straight sixteenths or eighths, eighth or sixteenth triplets, or dotted sixteenths. Independent of the editing grid. |
-| Harmony and chord weight | Off, automatic I–vi–IV–V degree pattern, or four repeating user degrees. Weight favours nearby stacked scale thirds on strong beats. Only melody notes are emitted. |
+| Harmony and chord weight | Off, automatic I–vi–IV–V degree pattern, or four repeating user degrees. Weight favours nearby stacked scale thirds on strong beats. Passing notes bridge two-degree jumps and neighbors resolve to their source pitch. Only melody notes are emitted. |
 | Mood and style | Mood changes arc, pace, velocity, leap range and tension. Styles alter contour, attack rate, repetition, duration or degree selection. Counter uses contrary motion with optional harmony. Without harmony it gives a complementary phrase. |
-| Seed | Generate advances the seed unless Hold is enabled. Enter a seed for immediate generation. Random changes the seed. Hold before generating to reuse it. Reproduction requires matching version, meter, settings and any locked source material. |
+| Seed | Generate advances the seed unless Hold is enabled. Enter a seed for immediate generation. Random chooses a new seed and generates immediately. Hold before generating to reuse it. Reproduction requires matching version, meter, settings and any locked source material. |
 
 The melodic minor scale uses ascending intervals in both directions. User Scale uses relative semitones from the current root. Toggle pitches in Settings → Custom scale, then choose User Scale. At least one pitch must remain. For custom harmony choose a bar under Chord progression and enter its one-based scale degree. Change each bar separately. A new scale may require adjusting previous chord degrees.
 
@@ -68,6 +68,16 @@ ctest --test-dir build -C Release --output-on-failure
 The VST3 bundle goes under build/PlayBoy_artefacts/Release/VST3 and the installer under Output. For isolated C++ music tests use a separate build directory with -DENGINE_ONLY=ON. This does not produce a plugin. The additional Windows processor test checks bank restoration, sample offsets, muted MIDI output, song boundaries and bypass releases.
 
 Before release, scan in FL Studio on both Windows versions, verify 100/150/200% display scaling, compare the exported file against edited notes and trailing rests, test drag and clipboard destinations, and monitor live note-offs across Stop, bypass, seek, preset changes, panic and unload. Test project reopen, installation and uninstall on clean systems. Validate the bundle with a VST3 validator. These manual checks are separate from CI.
+
+The VST3Routing test loads the compiled bundle into a JUCE VST3 host. It checks channel 11 output alongside stereo audio, velocity, sample offsets and stop. The hosted Windows CI runner also checks CF_HDROP with a Unicode file path. This test replaces the clipboard and is excluded from normal local builds.
+
+### FL Studio verification procedure
+
+1. Record the FL Studio build, Windows version, audio driver, sample rate and buffer size. Scan the complete VST3 folder. Open PLAY BOY, enable Hold and record the seed.
+2. At 120 BPM in 4/4, generate eight bars. Verify a 16-second loop. At 90 BPM verify approximately 21.33 seconds. Switch to Song and check the preview stops. Switch to 7/8, regenerate and verify 28 quarter notes.
+3. Export a phrase ending in a rest. Import into FLEX and compare pitch, velocity, release times and the final rest. Try Copy into Explorer, then drag separately from PLAY BOY to the intended target. Record which destinations accept each operation.
+4. With an external VST instrument, match the wrapper ports when available. Enable Live MIDI and Follow transport. Listen first with both instruments, then mute Piano. Check the external instrument continues. Change channels, stop, seek, bypass, switch patterns and hit Panic during long notes. Check that notes release on the old channel.
+5. Save and reopen the project. Confirm all eight slots, custom scale, locks, routing preferences and the edited pattern survive. Record failures separately from the JUCE host test.
 
 ## Distribution
 

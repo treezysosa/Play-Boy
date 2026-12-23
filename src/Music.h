@@ -179,6 +179,9 @@ inline void generate(Pattern &p) {
         int chord = s[Harmony] == 2 ? p.chords[phase] : std::array<int, 4>{0, 5, 3, 4}[phase];
         int answer = section == 1 ? 2 : section == 2 ? -3 : 0;
         int evolve = s[Development] / 2 + g.dev + s[Song] * 20 + section * 4;
+        // Turn around a stable tone on a weak step, resolving on the next attack.
+        bool resolve = false;
+        int resolution = 0;
         for (int t = 0, k = 0; t < s.bar(); t += step, k++) {
             bool accent = (g.mask >> (t / 240 % 16)) & 1;
             bool strong = t % 960 == 0;
@@ -198,6 +201,7 @@ inline void generate(Pattern &p) {
                 continue;
             int target =
                 (m.arc + g.slope) * (t < s.bar() / 2 ? 1 : -1) / 2 + answer + (style == 1 ? 3 : 0);
+            const int previous = degree;
             int move = draw(reach) + 1;
             degree += degree < target ? move : -move;
             if (chance(25))
@@ -220,6 +224,21 @@ inline void generate(Pattern &p) {
                 degree = (s[Harmony] ? chord : 0) + 2 * (k % 3);
             if (style == 8)
                 degree = -degree;
+            if (resolve) {
+                degree = resolution;
+                resolve = false;
+            } else if (!strong && !repeat && style != 4 && style != 8 &&
+                       chance(15 + s[Complexity] / 4)) {
+                if (abs(previous - degree) == 2) {
+                    resolution = degree;
+                    degree = (previous + degree) / 2;
+                    resolve = true;
+                } else if (previous == degree) {
+                    resolution = previous;
+                    degree += draw(2) ? 1 : -1;
+                    resolve = true;
+                }
+            }
             degree = clamp(degree, -size, size + 4);
             if (!b)
                 motif[k].degree = degree;

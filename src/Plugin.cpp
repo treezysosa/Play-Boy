@@ -80,7 +80,8 @@ struct Panel final : Component, private Timer {
     }
     ~Panel() override {
         roll.off();
-        proc.command = 2;
+        if (!proc.follow.load())
+            proc.command = 2;
     }
     void sync(bool fit = false) {
         rev = proc.revision;
@@ -144,7 +145,21 @@ struct Panel final : Component, private Timer {
         tidy(next);
         if (!compatible(pat(), next)) {
             sync();
-            report("Blocked by lock - check bars and Locks");
+            StringArray conflicts;
+            for (int bit = 0; bit < 7; ++bit)
+                if (pat().s[Locks] & (1 << bit)) {
+                    auto test = pat();
+                    test.s[Locks] = 1 << bit;
+                    test.s[Protected] = 0;
+                    if (!compatible(test, next))
+                        conflicts.add(StringArray{"notes", "rhythm", "motif", "key", "scale", "octave",
+                                                  "velocity"}[bit]);
+                }
+            auto test = pat();
+            test.s[Locks] = 0;
+            if (!compatible(test, next))
+                conflicts.add("protected bars");
+            report("Blocked by " + conflicts.joinIntoString(", "));
             return false;
         }
         remember();
@@ -169,7 +184,7 @@ struct Panel final : Component, private Timer {
             history.push_front(bank);
             if (history.size() > 20)
                 history.pop_back();
-            report(s[Style] == 8 && !s[Harmony] ? "Complementary phrase" : "Generated");
+            report(s[Style] == 8 ? "Complementary phrase" : "Generated");
         }
     }
     void change(int id, int value) {
@@ -190,9 +205,13 @@ struct Panel final : Component, private Timer {
     void factoryLoad(int i) {
         auto p = pat();
         p.s = factory(i);
+        for (int control : {Locks, Protected, Hold})
+            p.s[control] = pat().s[control];
+        if (p.s[Hold])
+            p.s[Seed] = pat().s[Seed];
         p.s[Num] = proc.meter / 100;
         p.s[Den] = proc.meter % 100;
-        generate(p);
+        regenerate(p);
         if (apply(p, true)) {
             preset = i;
             scroll = clamp(i / 3 - 8, 0, 2);
@@ -278,7 +297,8 @@ struct Panel final : Component, private Timer {
                          "Development: " + String(s[Development]),
                          "Subdivision",
                          "Phrase ending",
-                         "Generation history"};
+                         "Generation history",
+                         "Follow transport: " + String(bank.follow ? "On" : "Off")};
         menu(list, [this](int i) {
             auto &set = pat().s;
             switch (i) {
@@ -352,6 +372,11 @@ struct Panel final : Component, private Timer {
                 break;
             case 12:
                 choose(Ending, {"Automatic", "Root", "Return", "Open"});
+                break;
+            case 14:
+                bank.follow = !bank.follow;
+                proc.controls();
+                report(bank.follow ? "Armed for next transport start" : "Follow transport off");
                 break;
             case 13: {
                 StringArray entries;
@@ -610,8 +635,10 @@ struct Panel final : Component, private Timer {
             },
             0x10131f);
         button(813, 199, 86, 30, "Hold", [this] { change(Hold, !pat().s[Hold]); }, s[Hold] ? green : 0);
-        button(905, 199, 91, 30, "Random",
-               [this] { change(Seed, Random::getSystemRandom().nextInt(2147483647)); });
+        button(905, 199, 91, 30, "Random", [this] {
+            change(Seed, Random::getSystemRandom().nextInt(2147483647));
+            run(false);
+        });
         button(192, 250, 42, 26, "-", [this] {
             roll.zoom = max(1, roll.zoom / 2);
             roll.offset = min(roll.offset, pat().s.length() - pat().s.length() / roll.zoom);
