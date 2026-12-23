@@ -136,6 +136,11 @@ struct Panel final : Component, private Timer {
         report(back ? "Undo" : "Redo");
     }
     bool apply(Pattern next, bool fit = false) {
+        if (next.notes.size() > 32768) {
+            sync();
+            report("Pattern exceeds 32768 notes");
+            return false;
+        }
         tidy(next);
         if (!compatible(pat(), next)) {
             sync();
@@ -490,7 +495,7 @@ struct Panel final : Component, private Timer {
         label(g, "PLAY BOY", {80, 7, 202, 44}, 43, 0xeeeeff);
         label(g, "MIDI MELODY GENERATOR  /  VST3", {74, 51, 213, 16}, 12, panel);
         button(305, 21, 32, 36, "<", [this] { factoryLoad((preset + 53) % 54); });
-        button(343, 21, 215, 36, name(preset), [this] { presets(); }, panel);
+        button(343, 21, 215, 36, "PRESETS  /  " + genres[s[Genre]], [this] { presets(); }, panel);
         button(564, 21, 32, 36, ">", [this] { factoryLoad((preset + 1) % 54); });
         metal({611, 18, 255, 42}, panel, 6);
         label(g, "MIDI OUT", {630, 20, 65, 38}, 12);
@@ -654,7 +659,12 @@ struct Panel final : Component, private Timer {
                 proc.controls();
             },
             bank.power ? green : 0);
-        button(287, 575, 93, 28, "Vol " + String(bank.volume), [] {}, 0, Count);
+        metal({290, 575, 28, 28}, 0x8d919f, 14);
+        float angle = 4.8f * bank.volume / 100 - 2.4f;
+        g.setColour(ink(green));
+        g.drawLine(304, 589, 304 + std::sin(angle) * 12, 589 - std::cos(angle) * 12, 3);
+        label(g, "Vol " + String(bank.volume), {320, 575, 60, 28});
+        buttons.push_back({{285, 575, 95, 28}, [] {}, Count});
         button(
             387, 575, 173, 28, "PLAY PREVIEW", [this] { proc.command = 1; },
             proc.cursor >= 0 ? green : 0);

@@ -1,1 +1,74 @@
-# Play-Boy
+# PLAY BOY 1.0.0
+
+**Create the melody. Play it your way.**
+
+Windows 10/11 x64 VST3 instrument with a local MIDI generator and a synthesized preview piano. Normal use requires no network connection, account or external model. This repository contains development source. Check the Windows workflow for the build result on your specific revision. FL Studio compatibility and installer behaviour require hands-on validation.
+
+## Install and try it
+
+1. In a successful **Windows VST3** workflow, download and extract **PlayBoy-Windows-x64**. Close the DAW. Run the unsigned installer if you trust the build, or copy the entire PLAY BOY.vst3 bundle to the system Common Files VST3 folder. Keep the directory structure intact.
+2. In FL Studio, open Options → Manage plugins → Find installed plugins. Add PLAY BOY as a generator. Keep audio processing enabled while previewing.
+3. Choose a genre on the right. Set mood, root, scale and style. Choose Loop or Song. Selecting a bar length generates immediately. Other musical settings take effect on Generate. Existing notes stay editable while you set up a different sound.
+4. Click Generate, then Play Preview. Loop repeats until Stop. Song plays once unless Settings → Repeat song is on. The host clock supplies tempo, with a 120 BPM fallback. Manual accepts 40–240 BPM. Preview starts at the beginning of the pattern independently of the host play position. Stopping or seeking the host cancels active preview.
+5. Edit the notes, use Regenerate Similar for a small pitch variation or select another of the eight slots. Switching slots stops the sequence.
+6. Click Export MIDI, save a .mid, then open the target instrument's Piano Roll in FL Studio and use its File → Import MIDI file command. Choose the melody track. This works without routing audio from PLAY BOY. Use the same procedure for FLEX, Serum, Omnisphere or any other instrument that receives Piano Roll notes. Check the project tempo and clip length after import because a host can ignore tempo events or trim trailing silence.
+
+### Transfer options
+
+Export writes a single-track type 0 Standard MIDI File at 960 ticks per quarter note. Events use the selected MIDI channel. Note-offs precede new attacks at equal times. The end-of-track event includes intentional trailing rests. The file holds a tempo snapshot and one meter, with no accompaniment or preview audio.
+
+Copy MIDI places a Unicode file list (CF_HDROP) on the Windows clipboard. Paste into Explorer or another file destination. Direct paste into a DAW piano roll depends on its clipboard formats. Drag MIDI starts a JUCE external file drag once the pointer moves. A successful drag start does not verify that the destination imported the file. Use Export if either transfer fails. Temporary files stay under %TEMP%/PlayBoy MIDI so clipboard references survive editor closure. Delete them when no longer needed.
+
+### Live routing
+
+Live output starts disabled. Under Settings, enable Live MIDI and select a channel from 1–16. Start preview. In hosts with VST3 event routing, connect the instrument's MIDI output to the receiving instrument's MIDI input. In FL Studio check the wrapper's MIDI output port and match it to the destination wrapper's input port if both are exposed. Native instruments may lack this route. Use file import when no event route is available. Mute Piano if you want only the destination instrument. Avoid feeding the output back to the generator.
+
+JUCE 8.0.6 supports a stereo synth with an event output bus. Its VST3 client forwards events only when the bus is enabled and the host supplies an output event list. Amber indicates enabled output and green indicates recent events submitted to JUCE. The counter measures generated messages handed to the processor buffer, without confirming delivery to the host. Incoming keyboard notes audition locally. Panic clears voices and releases tracked outgoing notes on the next processed block. A host that suspends processing or unloads without another block must handle outstanding notes itself.
+
+## Editor
+
+- Drag knobs vertically. Piano volume and power affect only local audio. The keyboard plays velocity-sensitive notes. The audition toggle controls roll clicks.
+- Click an empty grid cell to insert. Click a note to select it. Shift-click toggles group membership. Drag the body to move or the right edge to change length. Drag a velocity stem to set the selection's velocity. Right-click a note to delete. Click a bar number to protect or release that bar.
+- Scroll for pitch, Shift-scroll or use horizontal scrolling for time after zooming. Fit resets the horizontal view and frames the pitches. Grid values are ticks. Free uses one tick. Scale snap governs inserted and moved pitches. Quantize snaps starts. Duplicate adds a copy one grid interval later. Same-pitch overlaps are trimmed at the next onset.
+- Bottom tools apply to selected notes or the phrase when selection is empty. Delete requires a selection. Edit / More adds inversion around the first pitch, upward transposition, grid displacement, alternating-bar responses, interval expansion, length variation, octave jumps, contrasting second half, quantization, duplication and reversal. Repeat motif uses bar one. Simpler drops alternating notes. Complex splits notes. Reset replaces the current pattern with defaults.
+- Notes, rhythm, velocity and octave locks protect the ordered pitch, onset/duration, velocity and pitch-register sequences. They can constrain note count during regeneration. Motif protects bar one. Protected bars use note start positions. Key and scale locks prevent changing those settings. Incompatible edits are rejected as a whole. Unlock before shortening protected material. Loading a whole bank and undo/redo restore their own locks.
+- A–H hold independent notes, meter, seed, harmony and musical settings. Save and Load use .playboy XML banks and include global controls. DAW state uses the same schema. Editor history retains 20 generations and up to 48 undo snapshots for the current editor session. Factory favourites are local to the Windows user. Use the preset menu to toggle the last chosen factory preset. Settings provides ten skins and optional random selection on editor open.
+
+## Musical model
+
+The 18 profiles in src/Music.h each have Pulse, Hook and Orbit starting presets. Profiles combine a repeating 16-step accent mask with gate, activity, repetition, contour, register, development, chord preference, dynamics, breath and leap biases. Custom starts with neutral biases. All profiles share the same musical controls.
+
+Patterns last 4, 8 or 16 bars in the meter sampled on generation, defaulting to 4/4. Each bar contains 3840 × numerator ÷ denominator ticks. Melody and rests share this fixed span. The opening bar supplies motif steps. Four-bar sections introduce an answer, contrast and return as space allows. Song increases development and sustains the closing pitch. Loop favours motif reuse. Ending can target the tonic, first note or an open ending.
+
+| Control | Effect |
+| --- | --- |
+| Density and rest | Density sets step activity before genre and mood biases. Rest removes candidates. Zero density or 100% rest gives silence. |
+| Swing and syncopation | Swing delays alternating subdivisions by up to a third of a step. Syncopation shifts probability away from quarter beats. |
+| Complexity and octave | Complexity expands scale-degree jumps. Octave sets the home register before genre and contour offsets. |
+| Humanize | Adds up to 50 ticks of delay and increases velocity spread. |
+| Motif repeat and development | Reuse opening-bar decisions or favour section changes. Style and song settings bias the balance. |
+| Subdivision | Straight sixteenths or eighths, eighth or sixteenth triplets, or dotted sixteenths. Independent of the editing grid. |
+| Harmony and chord weight | Off, automatic I–vi–IV–V degree pattern, or four repeating user degrees. Weight favours nearby stacked scale thirds on strong beats. Only melody notes are emitted. |
+| Mood and style | Mood changes arc, pace, velocity, leap range and tension. Styles alter contour, attack rate, repetition, duration or degree selection. Counter uses contrary motion with optional harmony. Without harmony it gives a complementary phrase. |
+| Seed | Generate advances the seed unless Hold is enabled. Enter a seed for immediate generation. Random changes the seed. Hold before generating to reuse it. Reproduction requires matching version, meter, settings and any locked source material. |
+
+The melodic minor scale uses ascending intervals in both directions. User Scale uses relative semitones from the current root. Toggle pitches in Settings → Custom scale, then choose User Scale. At least one pitch must remain. For custom harmony choose a bar under Chord progression and enter its one-based scale degree. Change each bar separately. A new scale may require adjusting previous chord degrees.
+
+## Build and test
+
+Install Visual Studio 2022 Desktop development with C++, a Windows SDK, CMake 3.22+ and Inno Setup 6. Configure with network access for the hash-pinned JUCE 8.0.6 archive or set FETCHCONTENT_SOURCE_DIR_JUCE to a verified local checkout. The installer script assumes the default fetched location.
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release --parallel 2
+ctest --test-dir build -C Release --output-on-failure
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer.iss
+```
+
+The VST3 bundle goes under build/PlayBoy_artefacts/Release/VST3 and the installer under Output. For isolated C++ music tests use a separate build directory with -DENGINE_ONLY=ON. This does not produce a plugin. The additional Windows processor test checks bank restoration, sample offsets, muted MIDI output, song boundaries and bypass releases.
+
+Before release, scan in FL Studio on both Windows versions, verify 100/150/200% display scaling, compare the exported file against edited notes and trailing rests, test drag and clipboard destinations, and monitor live note-offs across Stop, bypass, seek, preset changes, panic and unload. Test project reopen, installation and uninstall on clean systems. Validate the bundle with a VST3 validator. These manual checks are separate from CI.
+
+## Distribution
+
+JUCE modules are dual licensed under AGPLv3 and commercial terms. Review [JUCE 8.0.6 licensing](https://github.com/juce-framework/JUCE/blob/8.0.6/LICENSE.md), bundled module notices, VST3 SDK terms and Inno Setup licensing before distributing. Choose a compatible licence and satisfy its source and notice obligations or obtain the necessary commercial rights. No commercial licence, signing identity or redistribution grant is supplied here. The piano uses procedural synthesis without sample assets.

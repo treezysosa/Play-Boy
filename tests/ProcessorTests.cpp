@@ -7,6 +7,13 @@ using namespace pb;
 int main() {
     ScopedJuceInitialiser_GUI init;
     Processor processor;
+    {
+        std::unique_ptr<AudioProcessorEditor> editor(processor.createEditor());
+        CHECK(editor->getWidth() == 1200 && editor->getHeight() == 800);
+        auto image = editor->createComponentSnapshot(editor->getLocalBounds());
+        FileOutputStream output(File::getCurrentWorkingDirectory().getChildFile("Editor.png"));
+        CHECK(output.openedOk() && PNGImageFormat().writeImageToStream(image, output));
+    }
     processor.prepareToPlay(48000, 512);
     auto &b = processor.bank;
     b.output = 1;
@@ -44,4 +51,11 @@ int main() {
     m.clear();
     processor.processBlockBypassed(audio, m);
     CHECK(m.getNumEvents() == 1 && (*m.begin()).getMessage().isNoteOff());
+    b.power = 1;
+    processor.controls();
+    m.clear();
+    m.addEvent(MidiMessage::noteOn(1, 64, (uint8)100), 256);
+    processor.processBlock(audio, m);
+    CHECK(audio.getMagnitude(0, 256) == 0);
+    CHECK(audio.getMagnitude(256, 256) > 0);
 }

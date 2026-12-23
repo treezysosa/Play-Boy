@@ -35,6 +35,8 @@ class Processor final : public AudioProcessor {
         std::swap(next, pending);
         changed = true;
     }
+    // Keep host input separate from the outgoing VST event bus.
+    MidiBuffer incoming;
     Piano piano;
     double rate = 44100, tick = 0;
     size_t index = 0;
@@ -43,6 +45,7 @@ class Processor final : public AudioProcessor {
     std::array<bool, 128> sounding{};
     std::atomic<bool> lights[128]{};
     void prepareToPlay(double hz, int) override {
+        incoming.ensureSize(65536);
         rate = hz;
         piano.prepare(rate);
         command = 2;
@@ -96,14 +99,9 @@ class Processor final : public AudioProcessor {
                 wasPlaying = playing;
             }
         keys.processNextMidiBuffer(m, 0, frames, true);
-        for (auto meta : m) {
-            auto msg = meta.getMessage();
-            if (msg.isNoteOnOrOff())
-                piano.note(msg.getNoteNumber(), msg.isNoteOn() ? msg.getVelocity() : 0);
-            if (msg.isAllNotesOff() || msg.isAllSoundOff())
-                reset = true;
-        }
-        m.clear();
+        incoming.clear();
+        incoming.swapWith(m);
+        auto input = incoming.begin();
         {
             SpinLock::ScopedTryLockType lock(exchange);
             if (lock.isLocked() && changed) {
@@ -125,6 +123,17 @@ class Processor final : public AudioProcessor {
         double speed = ppq * bpm / (60 * rate);
         float vol = gain.load() * .01f;
         for (int i = 0; i < frames; i++) {
+            while (input != incoming.end() && (*input).samplePosition <= i) {
+                auto event = *input;
+                ++input;
+                if (event.numBytes > 3)
+                    continue;
+                auto msg = event.getMessage();
+                if (msg.isNoteOnOrOff())
+                    piano.note(msg.getNoteNumber(), msg.isNoteOn() ? msg.getVelocity() : 0);
+                if (msg.isAllNotesOff() || msg.isAllSoundOff())
+                    stop(m, i);
+            }
             if (running) {
                 auto dispatch = [&] {
                     while (index < active.list.size() && active.list[index].tick <= tick + 1e-6) {
