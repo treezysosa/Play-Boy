@@ -483,7 +483,15 @@ struct Panel final : Component, private Timer {
             report("Select notes first");
             return;
         }
+        if (i == RepeatPhrase && (p.notes.empty() || p.notes.front().start >= p.s.bar())) {
+            report("Repeat needs notes in bar 1");
+            return;
+        }
         transform(p, Action(i), roll.grid, roll.selection);
+        if (p.notes == pat().notes) {
+            report("No change - check selection, grid or locks");
+            return;
+        }
         apply(p);
     }
     Rectangle<int> hover, pressed;

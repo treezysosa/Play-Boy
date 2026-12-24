@@ -17,45 +17,52 @@ struct Piano {
         attackDecay = exp(-19 / rate);
         clear();
     }
+    int activeVoices = 0;
     bool silent = true;
     void clear() {
         voices.fill({});
+        activeVoices = 0;
         silent = true;
     }
     void note(int pitch, int velocity) {
-        if (velocity)
-            silent = false;
-        Voice *free = &voices[0];
-        for (auto &v : voices) {
-            if (v.key == pitch)
-                v.release = true;
-            if (v.level < free->level)
-                free = &v;
+        int quietest = 0;
+        for (int i = 0; i < activeVoices; ++i) {
+            if (voices[i].key == pitch)
+                voices[i].release = true;
+            if (voices[i].level < voices[quietest].level)
+                quietest = i;
         }
-        if (velocity)
-            *free = {pitch, 0, 440 * exp2((pitch - 69) / 12.) / rate, velocity / 127., 1, false};
+        if (!velocity)
+            return;
+        silent = false;
+        int slot = activeVoices < int(voices.size()) ? activeVoices++ : quietest;
+        voices[slot] = {pitch, 0, 440 * exp2((pitch - 69) / 12.) / rate, velocity / 127., 1, false};
     }
     float sample() {
         if (silent)
             return 0;
-        silent = true;
         double sum = 0;
-        for (auto &v : voices)
-            if (v.key >= 0) {
-                silent = false;
-                double x = v.phase * 6.283185307;
-                double value = sin(x) + .34 * sin(1.001 * x) + (.29 + .2 * v.hammer) * sin(x * 2.002);
-                if (v.step < .12)
-                    value += v.level * (.22 * sin(x * 3.007) + .18 * v.hammer * sin(x * 4.016));
-                if (v.step < .06)
-                    value += v.hammer * .14 * sin(x * 7.06);
-                sum += v.level * value;
-                v.phase += v.step;
-                v.hammer *= attackDecay;
-                v.level *= v.release ? releaseFactor : decay;
-                if (v.level < .0001)
-                    v = {};
+        // Only visit sounding voices. Keep their order when a release ends.
+        for (int i = 0; i < activeVoices; ++i) {
+            auto &v = voices[i];
+            double x = v.phase * 6.283185307;
+            double value = sin(x) + .34 * sin(1.001 * x) + (.29 + .2 * v.hammer) * sin(x * 2.002);
+            if (v.step < .12)
+                value += v.level * (.22 * sin(x * 3.007) + .18 * v.hammer * sin(x * 4.016));
+            if (v.step < .06)
+                value += v.hammer * .14 * sin(x * 7.06);
+            sum += v.level * value;
+            v.phase += v.step;
+            v.hammer *= attackDecay;
+            v.level *= v.release ? releaseFactor : decay;
+            if (v.level < .0001) {
+                --activeVoices;
+                for (int j = i; j < activeVoices; ++j)
+                    voices[j] = voices[j + 1];
+                --i;
             }
+        }
+        silent = activeVoices == 0;
         // Soft knee for large simultaneous clusters. Leave quiet voices unchanged.
         double level = std::abs(sum) * .115;
         if (level <= .8)

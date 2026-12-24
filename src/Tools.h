@@ -30,13 +30,17 @@ enum Action {
 };
 inline void transform(Pattern &p, Action a, int grid, const std::set<int> &selected = {}) {
     auto &s = p.s;
+    // Repeating an empty source must never erase later bars.
+    if (a == RepeatPhrase && (p.notes.empty() || p.notes.front().start >= s.bar()))
+        return;
     ScaleMap scale(s);
     std::mt19937 rng(s[Seed]);
     Notes result;
     int i = -1, anchor = p.notes.empty() ? 60 : p.notes.front().pitch;
     for (auto n : p.notes) {
         ++i;
-        if ((!selected.empty() && !selected.count(i)) || s.frozen(n)) {
+        const bool source = a == RepeatPhrase && n.start < s.bar();
+        if ((!selected.empty() && !selected.count(i)) || (s.frozen(n) && !source)) {
             result.push_back(n);
             continue;
         }
@@ -48,9 +52,11 @@ inline void transform(Pattern &p, Action a, int grid, const std::set<int> &selec
             break;
         case Complex:
             if (n.len >= 2) {
+                const int duration = n.len;
                 n.len /= 2;
                 result.push_back(n);
                 n.start += n.len;
+                n.len = duration - n.len;
                 shift(3);
             }
             break;
@@ -84,12 +90,16 @@ inline void transform(Pattern &p, Action a, int grid, const std::set<int> &selec
                 shift(rng() % 2 ? 3 : -3);
             break;
         case RepeatPhrase:
-            if (n.start >= s.bar())
+            if (n.start >= s.bar()) {
+                if (!selected.empty())
+                    result.push_back(n);
                 continue;
+            }
             for (int j = 1; j < s.bars(); j++) {
                 auto copy = n;
                 copy.start += j * s.bar();
-                result.push_back(copy);
+                if (!s.frozen(copy))
+                    result.push_back(copy);
             }
             break;
         case Human:
@@ -124,7 +134,9 @@ inline void transform(Pattern &p, Action a, int grid, const std::set<int> &selec
                 n.pitch = scale.nearest(2 * anchor + 7 - n.pitch);
             break;
         case Quantize:
-            n.start = (n.start + grid / 2) / grid * grid;
+            // The phrase end is exclusive. Use the last valid subdivision
+            // instead of letting tidy() create a one-tick tail.
+            n.start = min((n.start + grid / 2) / grid, (s.length() - 1) / grid) * grid;
             break;
         case Duplicate:
             if (n.start + grid < s.length()) {
@@ -161,6 +173,10 @@ inline bool compatible(const Pattern &old, const Pattern &fresh) {
                 ((l & Velocity) && a.vel != b.vel) || ((l & Register) && a.pitch / 12 != b.pitch / 12))
                 return false;
         }
+    if ((s[Protected] || (l & Motif)) && s.bar() != t.bar())
+        return false;
+    if (s[Protected] && (s[Protected] >> t.bars()))
+        return false;
     Notes a, b;
     for (auto n : old.notes)
         if (s.frozen(n))

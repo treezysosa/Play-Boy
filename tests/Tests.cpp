@@ -35,7 +35,92 @@ void checkMidi(const Pattern &p) {
     CHECK(tick == p.s.length());
     CHECK(file.at(i) == 255 && file.at(i + 1) == 47 && file.at(i + 2) == 0 && file.size() == i + 3);
 }
+void checkRegisterAndGrid() {
+    int cases = 0;
+    for (int id = 0; id < 54; ++id)
+        for (int root = 0; root < 12; ++root) {
+            Pattern reference;
+            reference.s = factory(id);
+            reference.s[Key] = root;
+            reference.s[Ending] = 1;
+            generate(reference);
+            CHECK(!reference.notes.empty());
+            for (int octave : {0, 8}) {
+                auto p = reference;
+                p.s[Octave] = octave;
+                generate(p);
+                CHECK(p.notes.size() == reference.notes.size());
+                int delta = p.notes.front().pitch - reference.notes.front().pitch;
+                CHECK(delta % 12 == 0);
+                for (size_t j = 0; j < p.notes.size(); ++j) {
+                    auto expected = reference.notes[j];
+                    expected.pitch += delta;
+                    CHECK(p.notes[j] == expected);
+                }
+                CHECK(p.notes.back().pitch % 12 == root);
+                for (int grid : {120, 240, 320, 480, 960}) {
+                    auto edit = p;
+                    transform(edit, Quantize, grid);
+                    for (auto n : edit.notes) {
+                        CHECK(n.start % grid == 0);
+                        CHECK(n.len > 0 && n.end() <= edit.s.length());
+                    }
+                }
+                ++cases;
+            }
+        }
+    std::cout << cases << " register and grid cases passed\n";
+}
+void checkEditBoundaries() {
+    Pattern p;
+    p.s[Protected] = 1 << 7;
+    auto shortened = p;
+    shortened.s[Bars] = 0;
+    CHECK(!compatible(p, shortened));
+    auto changed = p;
+    changed.s[Num] = 1;
+    changed.s[Den] = 64;
+    CHECK(!changed.s.frozen({p.s.length() - 1, 60, 1, 80}));
+    CHECK(!compatible(p, changed));
+    p.s[Protected] = 0;
+    p.notes = {{p.s.bar() + 5, 60, 241, 90}};
+    auto original = p.notes;
+    transform(p, RepeatPhrase, 240);
+    CHECK(p.notes == original);
+    transform(p, Complex, 240);
+    CHECK(p.notes.size() == 2);
+    CHECK(p.notes[0].end() == p.notes[1].start);
+    CHECK(p.notes[1].end() == original.front().end());
+    p.s[Locks] = Motif;
+    p.s[Protected] = 1 << 1;
+    p.notes.insert(p.notes.begin(), {0, 60, 240, 80});
+    auto before = p;
+    transform(p, RepeatPhrase, 240);
+    CHECK(compatible(before, p));
+    CHECK(p.notes.size() == before.notes.size() + p.s.bars() - 2);
+    CHECK(p.notes.back().start == p.s.length() - p.s.bar());
+}
+void checkVoicePool() {
+    Piano piano;
+    piano.prepare(48000);
+    for (int pitch = 0; pitch < 128; ++pitch)
+        piano.note(pitch, 100);
+    CHECK(piano.activeVoices == 48);
+    for (int pitch = 0; pitch < 128; ++pitch)
+        piano.note(pitch, 0);
+    for (int i = 0; i < 16000; ++i)
+        CHECK(std::abs(piano.sample()) <= 1.f);
+    CHECK(piano.activeVoices == 0 && piano.silent);
+    piano.note(60, 80);
+    CHECK(piano.activeVoices == 1 && !piano.silent);
+    piano.clear();
+    CHECK(piano.activeVoices == 0 && piano.silent);
+}
+
 int main() {
+    checkRegisterAndGrid();
+    checkEditBoundaries();
+    checkVoicePool();
     // Vary just one profile at a time. Preset seeds must not mask identical output.
     for (auto field : {Genre, Mood, Style}) {
         std::vector<Notes> outputs;

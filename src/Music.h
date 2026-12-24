@@ -68,7 +68,11 @@ struct Settings : std::array<int, Count> {
     int bar() const { return ppq * 4 * at(Num) / at(Den); }
     int length() const { return bars() * bar(); }
     bool frozen(Note n) const {
-        return ((at(Protected) >> (n.start / bar())) & 1) || ((at(Locks) & Motif) && n.start < bar());
+        // A change of meter may put an old onset outside the 16-bit bar mask.
+        if (n.start < 0)
+            return false;
+        const int index = n.start / bar();
+        return (index < 16 && (at(Protected) & (1 << index))) || ((at(Locks) & Motif) && index == 0);
     }
 };
 struct ScaleMap {
@@ -252,16 +256,34 @@ inline void generate(Pattern &p) {
                        100;
             int vel = 76 + m.level + (accent ? 14 : 0) + draw(g.dynamics + s[Humanize] / 4);
             if (start < (b + 1) * s.bar())
-                p.notes.push_back({start, scale.nearest(scale.pitch(base + degree)), gate, vel});
+                p.notes.push_back({start, scale.pitch(base + degree), gate, vel});
         }
     }
     if (!p.notes.empty()) {
         auto &n = p.notes.back();
         int ending = s[Ending] == 0 ? (s[Song] || g.chord > 12 || m.tension < 0 ? 1 : 2) : s[Ending];
         if (ending != 3)
-            n.pitch = ending == 1 ? scale.nearest(scale.pitch(base)) : p.notes.front().pitch;
+            n.pitch = ending == 1 ? scale.pitch(base) : p.notes.front().pitch;
         if (s[Song])
             n.len = s.length() - n.start;
+
+        // Preserve intervals by moving the entire phrase the minimum number of
+        // octaves into the MIDI range before normalising same-pitch overlaps.
+        const auto bounds = std::minmax_element(p.notes.begin(), p.notes.end(),
+                                                [](Note a, Note b) { return a.pitch < b.pitch; });
+        const int low = bounds.first->pitch, high = bounds.second->pitch;
+        const int shift = low < 0      ? 12 * ((11 - low) / 12)
+                          : high > 127 ? -12 * ((high - 127 + 11) / 12)
+                                       : 0;
+        if (shift)
+            for (auto &note : p.notes) {
+                note.pitch += shift;
+                // Very sparse custom scales can span more than the full keyboard.
+                while (note.pitch < 0)
+                    note.pitch += 12;
+                while (note.pitch > 127)
+                    note.pitch -= 12;
+            }
     }
     tidy(p);
 }

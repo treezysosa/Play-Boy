@@ -100,3 +100,9 @@ For an FL Studio comparison, save a fresh project with a different pattern in A 
 The header shows the last factory preset chosen in this editor session. An asterisk marks a favourite. The genre display shows the current slot's genre independently. The footer displays the pattern meter, transport mode, note count, tempo, status and outgoing channel. The MIDI counter represents events sent to the host buffer.
 
 The grid selector uses musical divisions. Free removes subdivision lines and allows single-tick timing edits. Beat and bar markers remain visible. Gold columns are protected bars. Zoom in to see pitch names on notes with enough space. Drag a velocity stem to adjust it. The build archive includes Windows snapshots at 900, 1200, 1500, 1800 and 2400 pixels wide for layout review.
+
+### Register and editing boundaries
+
+When a requested octave would exceed MIDI pitch limits, the engine shifts the entire phrase by the smallest whole-octave adjustment that fits. This preserves relative intervals and pitch classes. Extremely wide custom scales can require additional octave shifts on individual notes. Existing saved notes stay intact. Regenerating earlier seeds at extreme octaves can produce different pitches after this correction.
+
+Quantize uses the last valid grid point if the nearest point would be the exclusive phrase end. Same-pitch collisions still follow the existing overlap rule. Repeat motif reads the first bar even when locked, skips protected destinations and leaves the pattern alone if bar one is empty. With a selection it copies only selected first-bar notes and retains later material subject to overlap handling. Unprotect a bar before shortening a pattern past it. If a meter change would move protected boundaries, unlock them before generating.
