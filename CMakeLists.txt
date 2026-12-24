@@ -43,3 +43,4 @@ if(DEFINED ENV{GITHUB_ACTIONS} AND "$ENV{RUNNER_ENVIRONMENT}" STREQUAL "github-h
     VERBATIM)
 endif()
 add_test(NAME PlaybackStress COMMAND ProcessorTests --stress)
+add_test(NAME MidiReadback COMMAND ProcessorTests --readback)

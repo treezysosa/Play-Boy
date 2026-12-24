@@ -17,6 +17,86 @@ struct HostClock final : AudioPlayHead {
     }
 };
 
+// Parse the actual SMF with an independent reader, without synthesising missing releases.
+void checkMidiReadback() {
+    int cases = 0;
+    for (int preset = 0; preset < 54; ++preset)
+        for (int length = 0; length < 3; ++length)
+            for (int mode : {0, 1})
+                for (int numerator : {4, 7}) {
+                    Pattern p;
+                    p.s = factory(preset);
+                    p.s[Bars] = length;
+                    p.s[Song] = mode;
+                    p.s[Num] = numerator;
+                    p.s[Den] = numerator == 4 ? 4 : 8;
+                    generate(p);
+                    // Test both explicit trailing silence and empty patterns.
+                    if (mode == 0) {
+                        int cutoff = p.s.length() - p.s.bar();
+                        p.notes.erase(std::remove_if(p.notes.begin(), p.notes.end(),
+                                                     [&](Note n) { return n.end() > cutoff; }),
+                                      p.notes.end());
+                    }
+                    if (preset == 53 && mode == 0)
+                        p.notes.clear();
+                    int channel = 1 + preset % 16;
+                    double bpm = 40 + 3 * preset;
+                    auto data = midi(p, bpm, channel);
+                    MemoryInputStream stream(data.data(), data.size(), false);
+                    MidiFile file;
+                    int type = -1;
+                    CHECK(file.readFrom(stream, false, &type));
+                    CHECK(type == 0 && file.getTimeFormat() == ppq && file.getNumTracks() == 1);
+                    auto *track = file.getTrack(0);
+                    CHECK(track && track->getEndTime() == p.s.length());
+                    int tempos = 0, meters = 0, ends = 0;
+                    std::array<int, 128> active{};
+                    active.fill(-1);
+                    Notes actual;
+                    for (int i = 0; i < track->getNumEvents(); ++i) {
+                        const auto &msg = track->getEventPointer(i)->message;
+                        int time = int(msg.getTimeStamp());
+                        if (msg.isTempoMetaEvent()) {
+                            CHECK(time == 0 &&
+                                  std::abs(msg.getTempoSecondsPerQuarterNote() - 60. / bpm) < 1.e-6);
+                            ++tempos;
+                        } else if (msg.isTimeSignatureMetaEvent()) {
+                            int n = 0, d = 0;
+                            msg.getTimeSignatureInfo(n, d);
+                            CHECK(time == 0 && n == p.s[Num] && d == p.s[Den]);
+                            ++meters;
+                        } else if (msg.isEndOfTrackMetaEvent()) {
+                            CHECK(time == p.s.length());
+                            ++ends;
+                        } else {
+                            CHECK(msg.isNoteOnOrOff() && msg.getChannel() == channel);
+                            int pitch = msg.getNoteNumber();
+                            int &index = active[pitch];
+                            if (msg.isNoteOn()) {
+                                CHECK(index < 0);
+                                index = int(actual.size());
+                                actual.push_back({time, pitch, 0, msg.getVelocity()});
+                            } else {
+                                CHECK(index >= 0);
+                                actual[index].len = time - actual[index].start;
+                                index = -1;
+                            }
+                        }
+                    }
+                    CHECK(tempos == 1 && meters == 1 && ends == 1);
+                    CHECK(std::all_of(active.begin(), active.end(), [](int i) { return i == -1; }));
+                    auto order = [](Note a, Note b) {
+                        return a.start == b.start ? a.pitch < b.pitch : a.start < b.start;
+                    };
+                    std::sort(actual.begin(), actual.end(), order);
+                    std::sort(p.notes.begin(), p.notes.end(), order);
+                    CHECK(actual == p.notes);
+                    ++cases;
+                }
+    std::cout << cases << " SMF readback cases passed\n";
+}
+
 void checkBundle(String path) {
     HostClock clock;
     VST3PluginFormat format;
@@ -30,6 +110,14 @@ void checkBundle(String path) {
 
     // Populate the pinned JUCE VST3 host's component-state envelope.
     Bank bank;
+    bank.slot = 6;
+    bank.skin = 7;
+    bank.slots[3].s[Custom] = 0x291;
+    bank.slots[3].s[Scale] = 12;
+    bank.slots[3].s[Protected] = 5;
+    bank.slots[3].s[Locks] = Pitch | Velocity;
+    bank.slots[3].chords = {1, 2, 0, 3};
+    bank.slots[7].notes.clear();
     bank.output = 1;
     bank.channel = 11;
     bank.follow = true;
@@ -40,6 +128,24 @@ void checkBundle(String path) {
     wrapper.createNewChildElement("IComponent")->addTextElement(component.toBase64Encoding());
     AudioProcessor::copyXmlToBinary(wrapper, state);
     instance->setStateInformation(state.getData(), int(state.getSize()));
+    // Save through the VST3 wrapper and discard the original instance before restoring.
+    MemoryBlock project;
+    instance->getStateInformation(project);
+    instance->setPlayHead(nullptr);
+    instance.reset();
+    instance = format.createInstanceFromDescription(*types[0], 48000, 512);
+    CHECK(instance != nullptr);
+    instance->setPlayHead(&clock);
+    instance->setStateInformation(project.getData(), int(project.getSize()));
+    MemoryBlock restored;
+    instance->getStateInformation(restored);
+    auto envelope = AudioProcessor::getXmlFromBinary(restored.getData(), int(restored.getSize()));
+    CHECK(envelope && envelope->getChildByName("IComponent"));
+    MemoryBlock payload;
+    CHECK(payload.fromBase64Encoding(envelope->getChildByName("IComponent")->getAllSubText()));
+    auto actual = AudioProcessor::getXmlFromBinary(payload.getData(), int(payload.getSize()));
+    CHECK(actual && bank.save()->isEquivalentTo(actual.get(), true));
+    std::cout << "All eight slots and global settings restored in fresh VST3 instance\n";
     instance->prepareToPlay(48000, 512);
     AudioBuffer<float> audio(2, 512);
     MidiBuffer events;
@@ -184,6 +290,10 @@ void stressPlayback() {
 
 int main(int argc, char **argv) {
     ScopedJuceInitialiser_GUI init;
+    if (argc == 2 && String(argv[1]) == "--readback") {
+        checkMidiReadback();
+        return 0;
+    }
     if (argc == 2 && String(argv[1]) == "--stress") {
         stressPlayback();
         return 0;
