@@ -26,6 +26,7 @@ struct Bank {
             i = 0;
             for (int v : p.s)
                 y->setAttribute("s" + String(i++), v);
+            y->setAttribute("chordCycle", p.chordCycle);
             for (int v : p.chords)
                 y->setAttribute("s" + String(i++), v);
             for (auto n : p.notes) {
@@ -65,9 +66,14 @@ struct Bank {
             }
             if (!p.s[Custom] || !p.s[Num] || !isPowerOfTwo(p.s[Den]) || !p.s[Den])
                 return false;
+            // Older banks contain just four repeating chord degrees.
+            p.chordCycle = y->getIntAttribute("chordCycle", 4);
+            if (p.chordCycle != 4 && p.chordCycle != 8 && p.chordCycle != 16)
+                return false;
             int k = Count;
             for (auto &v : p.chords) {
-                v = y->getIntAttribute("s" + String(k++), -1);
+                v = y->getIntAttribute("s" + String(k), k < Count + p.chordCycle ? -1 : 0);
+                ++k;
                 if (!isPositiveAndBelow(v, 12))
                     return false;
             }

@@ -136,9 +136,169 @@ inline Settings factory(int i) {
 }
 struct Pattern {
     Settings s;
-    std::array<int, 4> chords{0, 4, 5, 3};
+    std::array<int, 16> chords{0, 4, 5, 3};
+    int chordCycle = 4;
     Notes notes;
 };
+// Chord membership is defined in pitch classes. Degree numbers are relative to
+// the selected scale, so changing key never requires a table of absolute notes.
+struct Chord {
+    int degree, root, third, fifth;
+    bool contains(int pitch) const {
+        const int distance = ((pitch - root) % 12 + 12) % 12;
+        return distance == 0 || distance == third || distance == fifth;
+    }
+    const char *quality() const {
+        if (third == 4 && fifth == 7)
+            return "";
+        if (third == 3 && fifth == 7)
+            return "m";
+        if (third == 3 && fifth == 6)
+            return "dim";
+        if (third == 4 && fifth == 8)
+            return "aug";
+        if (third == 2 && fifth == 7)
+            return "sus2";
+        if (third == 5 && fifth == 7)
+            return "sus4";
+        if (third < 0 && fifth == 7)
+            return "5";
+        return "(set)";
+    }
+};
+inline Chord chordOn(const ScaleMap &scale, int degree) {
+    const int size = int(scale.tones.size());
+    degree %= size;
+    const int root = scale.pitch(degree);
+    auto interval = [&](int d) { return (scale.pitch(degree + d) - root) % 12; };
+    if (size == 7)
+        return {degree, root % 12, interval(2), interval(4)};
+    // Sparse scales may lack a third or a fifth. Never borrow a missing pitch.
+    auto available = [&](std::initializer_list<int> preferences) {
+        for (int x : preferences)
+            for (int i = 1; i < size; ++i)
+                if (interval(i) == x)
+                    return x;
+        return -1;
+    };
+    return {degree, root % 12, available({4, 3, 2, 5}), available({7, 6, 8})};
+}
+inline Chord chordAt(const Pattern &p, const ScaleMap &scale, int bar) {
+    const auto &s = p.s;
+    if (s[Harmony] == 2)
+        return chordOn(scale, p.chords[bar % p.chordCycle]);
+    // Select a harmonic function for each phrase position. Prefer stable
+    // triads, but fall back to available scale tones for unusual scales.
+    const int phase = bar % 4;
+    const bool finalSong = s[Song] && bar == s.bars() - 1;
+    if (!phase || finalSong)
+        return chordOn(scale, 0);
+    const bool dominant = phase == 3 || (s[Song] && bar == s.bars() - 2);
+    const bool preparation = phase == 2 || (s[Song] && bar == s.bars() - 3);
+    const int size = int(scale.tones.size());
+    int best = 0, score = -10000;
+    // Keep harmonic choices independent of the note density and swing controls.
+    std::mt19937 choice(unsigned(s[Seed]) ^ (unsigned(s[Genre]) + 1) * 2654435761u ^
+                        unsigned(phase + 4 * (s[Song] ? bar / 4 : 0)));
+    for (int d = 1; d < size; ++d) {
+        auto chord = chordOn(scale, d);
+        int offset = scale.tones[d] - scale.tones.front();
+        int rank = int(choice() % 24);
+        if (chord.fifth == 7)
+            rank += 12;
+        if (chord.third == 3 || chord.third == 4)
+            rank += 9;
+        if (dominant)
+            rank += offset == 7 ? 52 : offset >= 10 ? 23 : 0;
+        else if (preparation)
+            rank += offset == 5 ? 35 : offset == 2 ? 30 : 0;
+        else
+            rank += offset == 8 || offset == 9 ? 30 : offset == 3 || offset == 4 ? 27 : 0;
+        if (rank > score) {
+            best = d;
+            score = rank;
+        }
+    }
+    return chordOn(scale, best);
+}
+// Project a contour onto the current harmony, favouring nearby inversions.
+// The cost uses semitones, not just scale steps (important for pentatonics).
+inline int voiceLead(const ScaleMap &scale, const Chord &chord, int wanted, int previous,
+                     bool requireChord, bool first, bool expressive) {
+    const int count = int(scale.tones.size());
+    const int from = scale.pitch(previous), target = scale.pitch(wanted);
+    int best = wanted, cost = 100000;
+    for (int d = -count; d <= count + 4; d++) {
+        const int pitch = scale.pitch(d);
+        if (requireChord && !chord.contains(pitch))
+            continue;
+        int leap = abs(pitch - from);
+        int value = 3 * abs(pitch - target);
+        if (!first) {
+            value += leap + max(0, leap - (expressive ? 7 : 5)) * 6;
+            if (d == previous && wanted != previous)
+                value += 5;
+        }
+        if (value < cost) {
+            cost = value;
+            best = d;
+        }
+    }
+    return best;
+}
+inline void retune(Pattern &p, const Settings &before) {
+    int shift = p.s[Key] - before[Key];
+    if (shift > 6)
+        shift -= 12;
+    if (shift < -6)
+        shift += 12;
+    const ScaleMap map(p.s);
+    for (auto &n : p.notes) {
+        int pitch = n.pitch + shift;
+        if (pitch < 0)
+            pitch += 12;
+        if (pitch > 127)
+            pitch -= 12;
+        n.pitch = map.nearest(pitch);
+    }
+}
+
+// Correct an existing line without regenerating its timing or expression.
+inline void fitChords(Pattern &p, int onlyBar = -1) {
+    if (!p.s[Harmony])
+        return;
+    const ScaleMap map(p.s);
+    int lastBar = -1, previous = -1;
+    Chord chord{};
+    const int beat = 3840 / p.s[Den];
+    for (auto &n : p.notes) {
+        int bar = n.start / p.s.bar();
+        bool first = bar != lastBar;
+        if (first)
+            chord = chordAt(p, map, bar);
+        lastBar = bar;
+        if (onlyBar < 0 || bar == onlyBar) {
+            int desired = map.nearest(n.pitch);
+            bool anchor =
+                first || n.start % beat <= min(50, beat / 4) || p.s[Weight] == 100 || p.s[Style] == 4;
+            if (anchor && !chord.contains(desired)) {
+                int cost = 100000;
+                for (int pitch = max(0, desired - 12); pitch <= min(127, desired + 12); pitch++) {
+                    if (!chord.contains(pitch))
+                        continue;
+                    int value = 4 * abs(pitch - desired) + (previous >= 0 ? abs(pitch - previous) : 0);
+                    if (value < cost) {
+                        desired = pitch;
+                        cost = value;
+                    }
+                }
+            }
+            n.pitch = desired;
+        }
+        previous = n.pitch;
+    }
+}
+
 inline void tidy(Pattern &p) {
     std::stable_sort(p.notes.begin(), p.notes.end(), [](Note a, Note b) { return a.start < b.start; });
     int next[128];
@@ -179,8 +339,9 @@ inline void generate(Pattern &p) {
     int degree = 0;
     p.notes.clear();
     for (int b = 0; b < s.bars(); b++) {
-        int section = b / 4, phase = b % 4;
-        int chord = s[Harmony] == 2 ? p.chords[phase] : std::array<int, 4>{0, 5, 3, 4}[phase];
+        int section = b / 4;
+        const Chord harmony = chordAt(p, scale, b);
+        bool firstAttack = true;
         int answer = section == 1 ? 2 : section == 2 ? -3 : 0;
         int evolve = s[Development] / 2 + g.dev + s[Song] * 20 + section * 4;
         // Turn around a stable tone on a weak step, resolving on the next attack.
@@ -188,7 +349,7 @@ inline void generate(Pattern &p) {
         int resolution = 0;
         for (int t = 0, k = 0; t < s.bar(); t += step, k++) {
             bool accent = (g.mask >> (t / 240 % 16)) & 1;
-            bool strong = t % 960 == 0;
+            bool strong = t % (3840 / s[Den]) == 0;
             bool repeat = b && chance(s[Repeat] + g.repeat +
                                       (style == 2   ? 17
                                        : style == 3 ? 40
@@ -212,20 +373,8 @@ inline void generate(Pattern &p) {
                 degree += draw(3) - 1;
             if (repeat)
                 degree = motif[k].degree + (chance(evolve) ? answer : 0);
-            if (s[Harmony] && chance(s[Weight] + g.chord - m.tension + (strong ? 24 : -17))) {
-                int best = degree, dist = 100;
-                for (int j = -4; j <= 4; j++)
-                    for (int offset : {0, 2, 4}) {
-                        int d = chord + j * size + offset;
-                        if (abs(d - degree) < dist) {
-                            best = d;
-                            dist = abs(d - degree);
-                        }
-                    }
-                degree = best;
-            }
             if (style == 4)
-                degree = (s[Harmony] ? chord : 0) + 2 * (k % 3);
+                degree = (s[Harmony] ? harmony.degree : 0) + 2 * (k % 3);
             if (style == 8)
                 degree = -degree;
             if (resolve) {
@@ -244,6 +393,12 @@ inline void generate(Pattern &p) {
                 }
             }
             degree = clamp(degree, -size, size + 4);
+            if (s[Harmony]) {
+                const bool targetChord = firstAttack || strong || style == 4 || s[Weight] == 100 ||
+                                         (!resolve && chance(s[Weight] + g.chord - m.tension - 17));
+                degree = voiceLead(scale, harmony, degree, previous, targetChord, p.notes.empty(),
+                                   style == 10);
+            }
             if (!b)
                 motif[k].degree = degree;
             int start =
@@ -255,17 +410,48 @@ inline void generate(Pattern &p) {
                                                : 0)) /
                        100;
             int vel = 76 + m.level + (accent ? 14 : 0) + draw(g.dynamics + s[Humanize] / 4);
-            if (start < (b + 1) * s.bar())
-                p.notes.push_back({start, scale.pitch(base + degree), gate, vel});
+            if (start < (b + 1) * s.bar()) {
+                if (!p.notes.empty()) {
+                    auto &last = p.notes.back();
+                    last.len = min(last.len, start - last.start);
+                }
+                firstAttack = false;
+                p.notes.push_back(
+                    {start, scale.pitch(base + degree), min(gate, (b + 1) * s.bar() - start), vel});
+            }
         }
     }
     if (!p.notes.empty()) {
         auto &n = p.notes.back();
-        int ending = s[Ending] == 0 ? (s[Song] || g.chord > 12 || m.tension < 0 ? 1 : 2) : s[Ending];
-        if (ending != 3)
-            n.pitch = ending == 1 ? scale.pitch(base) : p.notes.front().pitch;
+        int ending = s[Ending];
+        const int lastBar = n.start / s.bar();
+        if (ending == 0 && s[Harmony]) {
+            const Chord chord = chordAt(p, scale, lastBar);
+            int target = s[Song] && chord.degree == 0 ? scale.pitch(base) : p.notes.front().pitch;
+            int best = n.pitch, score = 100000;
+            const int from = p.notes.size() > 1 ? p.notes[p.notes.size() - 2].pitch : n.pitch;
+            for (int d = -size; d <= size + 4; d++) {
+                int candidate = scale.pitch(base + d);
+                if (!chord.contains(candidate))
+                    continue;
+                int cost = abs(candidate - target) + abs(candidate - from) +
+                           max(0, abs(candidate - from) - 7) * 5;
+                if (s[Song] && ((candidate - chord.root) % 12 == 0))
+                    cost -= 10;
+                if (cost < score) {
+                    best = candidate;
+                    score = cost;
+                }
+            }
+            n.pitch = best;
+        } else {
+            if (!ending)
+                ending = s[Song] ? 1 : 2;
+            if (ending != 3)
+                n.pitch = ending == 1 ? scale.pitch(base) : p.notes.front().pitch;
+        }
         if (s[Song])
-            n.len = s.length() - n.start;
+            n.len = (lastBar + 1) * s.bar() - n.start;
 
         // Preserve intervals by moving the entire phrase the minimum number of
         // octaves into the MIDI range before normalising same-pitch overlaps.

@@ -52,11 +52,21 @@ Patterns last 4, 8 or 16 bars in the meter sampled on generation, defaulting to 
 | Humanize | Adds up to 50 ticks of delay and increases velocity spread. |
 | Motif repeat and development | Reuse opening-bar decisions or favour section changes. Style and song settings bias the balance. |
 | Subdivision | Straight sixteenths or eighths, eighth or sixteenth triplets, or dotted sixteenths. Independent of the editing grid. |
-| Harmony and chord weight | Off, automatic I–vi–IV–V degree pattern, or four repeating user degrees. Weight favours nearby stacked scale thirds on strong beats. Passing notes bridge two-degree jumps and neighbors resolve to their source pitch. Only melody notes are emitted. |
+| Harmony and chord weight | Off, Auto or Custom. With harmony enabled, the first attack of a bar and notes on beat positions target the active chord. Weight controls how often other attacks do the same. At 100% all generated pitches target chord tones with Automatic ending. Only melody notes are emitted. |
 | Mood and style | Mood changes arc, pace, velocity, leap range and tension. Styles alter contour, attack rate, repetition, duration or degree selection. Counter uses contrary motion with optional harmony. Without harmony it gives a complementary phrase. |
 | Seed | Generate advances the seed unless Hold is enabled. Enter a seed for immediate generation. Random chooses a new seed and generates immediately. Hold before generating to reuse it. Reproduction requires matching version, meter, settings and any locked source material. |
 
-The melodic minor scale uses ascending intervals in both directions. User Scale uses relative semitones from the current root. Toggle pitches in Settings → Custom scale, then choose User Scale. At least one pitch must remain. For custom harmony choose a bar under Chord progression and enter its one-based scale degree. Change each bar separately. A new scale may require adjusting previous chord degrees.
+The melodic minor scale uses ascending intervals in both directions. User Scale uses relative semitones from the current root. Toggle pitches in Settings → Custom scale, then choose User Scale. At least one pitch must remain. Changing the key immediately transposes the existing pattern by the shortest root interval. Changing the scale remaps existing pitches and refits beat accents when harmony is enabled. Undo restores the previous pattern. Locks can block a change. When intentionally editing chromatic notes with scale snap off, use Fit melody to chords to return to the selected scale.
+
+## Working with chords
+
+1. Choose a key and scale, select Harmony > Auto and use the Automatic phrase ending. Generate a phrase. The bar ruler displays each chord in green. The automatic plan uses scale-based chord functions, with a repeating four-bar cycle for loops and a return to the home chord at the end of songs. Changing the seed may change the harmony. Hold the seed for consistent results.
+2. Click a chord name to see the available chords and their individual pitches. Right-click and hold the name to audition that chord on the local piano. The number beside it still protects the bar. Harmony > Edit progression offers the same choices when the labels are small.
+3. Changing one chord captures the progression as Custom and fits that bar's accents. Edit up to 16 bars independently. Shorter custom cycles repeat when the pattern is extended. A saved four-degree bank from an earlier version continues to repeat every four bars.
+4. Choose Harmony > Fit melody to chords to correct an existing line without generating new attacks. Try moderate chord weight for passing tones, or 100% for strict chord membership. Explicit Root and Return endings override chord targeting for the last note. The generator favours nearby chord inversions and shortens overlapping notes at the next attack or bar boundary. Existing locked notes keep their original values.
+5. Export MIDI to transfer the melody alone. The chord labels guide the line and allow individual audition. No chord accompaniment is mixed into preview or export. With unusual scales a missing chord tone is omitted. The label (set) identifies a voicing without a standard triad name. The menu lists its exact pitches.
+
+Existing saved MIDI is restored as written. Regenerating an older seed uses the revised engine and may yield a different phrase.
 
 ## Build and test
 

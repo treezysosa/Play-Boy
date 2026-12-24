@@ -97,6 +97,10 @@ struct Panel final : Component, private Timer {
         addAndMakeVisible(keyboard);
         roll.setBounds(192, 283, 812, 282);
         keyboard.setBounds(192, 611, 812, 64);
+        roll.editChord = [this](int bar) {
+            ScopedLock lock(proc.state);
+            editChord(bar);
+        };
         roll.commit = [this](Pattern next) {
             ScopedLock lock(proc.state);
             apply(next);
@@ -218,6 +222,12 @@ struct Panel final : Component, private Timer {
         if (length >= 0)
             s[Bars] = length;
         regenerate(p);
+        const ScaleMap map(p.s);
+        if (std::any_of(p.notes.begin(), p.notes.end(),
+                        [&](Note n) { return n.pitch != map.nearest(n.pitch); })) {
+            report("Unlock out-of-scale notes or protected bars first");
+            return;
+        }
         if (apply(p, true)) {
             history.push_front(bank);
             if (history.size() > 20)
@@ -230,6 +240,20 @@ struct Panel final : Component, private Timer {
         p.s[id] = value;
         if (!compatible(pat(), p)) {
             report("Unlock this setting first");
+            return;
+        }
+        if (id == Key || id == Scale || (id == Custom && p.s[Scale] == 12)) {
+            retune(p, pat().s);
+            if (id != Key)
+                fitChords(p);
+            if (apply(p, true))
+                report("Retuned to selected key and scale");
+            return;
+        }
+        if ((id == Genre || id == Song) && p.s[Harmony] == 1) {
+            fitChords(p);
+            if (apply(p))
+                report("Harmony updated - Generate for new phrasing");
             return;
         }
         remember();
@@ -250,6 +274,12 @@ struct Panel final : Component, private Timer {
         p.s[Num] = proc.meter / 100;
         p.s[Den] = proc.meter % 100;
         regenerate(p);
+        const ScaleMap map(p.s);
+        if (std::any_of(p.notes.begin(), p.notes.end(),
+                        [&](Note n) { return n.pitch != map.nearest(n.pitch); })) {
+            report("Unlock out-of-scale notes or protected bars first");
+            return;
+        }
         if (apply(p, true)) {
             preset = i;
             scroll = clamp(i / 3 - 8, 0, 2);
@@ -323,6 +353,73 @@ struct Panel final : Component, private Timer {
             }),
             true);
     }
+    void fitHarmony(Pattern p) {
+        fitChords(p);
+        if (apply(p, true))
+            report("Fitted notes to chords");
+    }
+    void editChord(int bar) {
+        ScaleMap map(pat().s);
+        StringArray items;
+        for (int i = 0; i < int(map.tones.size()); ++i)
+            items.add(chordLabel(chordOn(map, i), true));
+        menu(
+            items,
+            [this, bar](int degree) {
+                auto p = pat();
+                if (bar >= p.s.bars())
+                    return;
+                ScaleMap scale(p.s);
+                // Freeze the full plan before editing one bar. Keep other bars intact.
+                auto old = p;
+                for (int j = 0; j < p.s.bars(); ++j)
+                    p.chords[j] = chordAt(old, scale, j).degree;
+                // Keep hidden bars when temporarily editing a shortened cycle.
+                p.chordCycle = old.s[Harmony] == 2 ? max(old.chordCycle, p.s.bars()) : p.s.bars();
+                p.chords[bar] = degree;
+                p.s[Harmony] = 2;
+                fitChords(p, bar);
+                if (apply(p, true))
+                    report("Updated chord in bar " + String(bar + 1));
+            },
+            chordAt(pat(), map, bar).degree);
+    }
+    void progression() {
+        auto &p = pat();
+        ScaleMap scale(p.s);
+        StringArray items;
+        for (int j = 0; j < p.s.bars(); j++)
+            items.add("Bar " + String(j + 1) + "    " + chordLabel(chordAt(p, scale, j), true));
+        menu(items, [this](int bar) { editChord(bar); });
+    }
+    void harmonyMenu() {
+        menu(
+            {"Off", "Auto", "Custom", "Edit progression...", "Fit melody to chords", "Chord weight..."},
+            [this](int i) {
+                if (i == 3) {
+                    progression();
+                    return;
+                }
+                if (i == 5) {
+                    number("Chord weight", pat().s[Weight], 0, 100,
+                           [this](int v) { change(Weight, v); });
+                    return;
+                }
+                auto p = pat();
+                if (i < 3)
+                    p.s[Harmony] = i;
+                if (!p.s[Harmony]) {
+                    if (i == 4) {
+                        report("Choose Auto or Custom harmony first");
+                        return;
+                    }
+                    change(Harmony, 0);
+                    return;
+                }
+                fitHarmony(p);
+            },
+            pat().s[Harmony]);
+    }
     void advanced() {
         auto &s = pat().s;
         StringArray list{"Skin: " + skins[bank.skin],
@@ -387,21 +484,9 @@ struct Panel final : Component, private Timer {
                 });
                 break;
             }
-            case 8: {
-                StringArray chords;
-                for (int j = 0; j < 4; j++)
-                    chords.add("Bar " + String(j + 1) + " degree " + String(pat().chords[j] + 1));
-                menu(chords, [this](int j) {
-                    number("Scale degree", pat().chords[j] + 1, 1, int(ScaleMap(pat().s).tones.size()),
-                           [this, j](int v) {
-                               remember();
-                               pat().chords[j] = v - 1;
-                               pat().s[Harmony] = 2;
-                               sync();
-                           });
-                });
+            case 8:
+                progression();
                 break;
-            }
             case 9:
             case 10: {
                 int id = i == 9 ? Weight : Development;
@@ -731,7 +816,7 @@ struct Panel final : Component, private Timer {
                              "Syncopation", "Rest"}[i],
                  s[Swing + i], i == 3 ? 8 : 100, 47);
         button(813, 91, 183, 29, "Harmony / " + StringArray{"Off", "Auto", "Custom"}[s[Harmony]],
-               [this] { choose(Harmony, {"Off", "Auto", "Custom"}); });
+               [this] { harmonyMenu(); });
         button(813, 127, 183, 29,
                "Locks  " + String(int(std::bitset<7>(s[Locks]).count())) + "     Bars  " +
                    String(int(std::bitset<16>(s[Protected]).count())),

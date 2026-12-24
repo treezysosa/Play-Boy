@@ -4,8 +4,10 @@
 #include <chrono>
 using namespace pb;
 #define CHECK(x)                                                                                        \
-    if (!(x))                                                                                           \
-    throw std::runtime_error(#x)
+    do {                                                                                                \
+        if (!(x))                                                                                       \
+            throw std::runtime_error(#x);                                                               \
+    } while (false)
 struct HostClock final : AudioPlayHead {
     PositionInfo pos;
     Optional<PositionInfo> getPosition() const override { return pos; }
@@ -110,6 +112,19 @@ void checkBundle(String path) {
 
     // Populate the pinned JUCE VST3 host's component-state envelope.
     Bank bank;
+    auto legacy = bank.save();
+    for (auto *slot : legacy->getChildIterator()) {
+        slot->removeAttribute("chordCycle");
+        for (int index = 4; index < 16; index++)
+            slot->removeAttribute("s" + String(Count + index));
+    }
+    Bank reloaded;
+    CHECK(reloaded.read(*legacy));
+    CHECK(reloaded.current().chordCycle == 4);
+    bank.slots[2].s[Harmony] = 2;
+    bank.slots[2].s[Bars] = 2;
+    bank.slots[2].chordCycle = 16;
+    bank.slots[2].chords[15] = 6;
     bank.slot = 6;
     bank.skin = 7;
     bank.slots[3].s[Custom] = 0x291;

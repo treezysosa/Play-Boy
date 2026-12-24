@@ -10,10 +10,25 @@ inline void label(Graphics &g, String text, Rectangle<int> r, float size = 13, i
     g.setFont(Font(FontOptions(size, Font::bold)));
     g.drawFittedText(text, r, Justification::centred, 1);
 }
+inline String pitchLabel(int pitch) {
+    static const StringArray names{"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
+    return names[(pitch % 12 + 12) % 12];
+}
+inline String chordLabel(Chord chord, bool detail = false) {
+    String name = pitchLabel(chord.root) + chord.quality();
+    if (!detail)
+        return name;
+    String notes = pitchLabel(chord.root);
+    for (int interval : {chord.third, chord.fifth})
+        if (interval > 0)
+            notes += "  " + pitchLabel(chord.root + interval);
+    return name + "     [ " + notes + " ]";
+}
 class Roll : public Component {
   public:
     Processor &proc;
     std::function<void(Pattern)> commit;
+    std::function<void(int)> editChord;
     std::set<int> selection;
     Pattern view, original;
     int grid = 240, top = 78, rows = 25, zoom = 1, offset = 0, held = -1, hit = -1;
@@ -61,6 +76,7 @@ class Roll : public Component {
             for (int t = (offset + grid - 1) / grid * grid; t <= timeAt(getWidth() - 1); t += grid)
                 g.drawVerticalLine(x(t), 20, float(bottom));
         }
+        const ScaleMap map(view.s);
         for (int n = first; n <= last; ++n) {
             int left = max(46, x(n * bar)), right = min(getWidth(), x((n + 1) * bar));
             bool locked = (view.s[Protected] >> n) & 1;
@@ -72,6 +88,10 @@ class Roll : public Component {
             }
             if (right - left >= 18)
                 label(g, String(n + 1), {left, 0, 25, 19}, 13, locked ? 0xffde85 : 0xf1f2f6);
+            if (view.s[Harmony] && right - left >= 40) {
+                const auto chord = chordAt(view, map, n);
+                label(g, chordLabel(chord), {left + 21, 0, right - left - 22, 19}, 14, 0x54e8b5);
+            }
             for (int t = n * bar; t < (n + 1) * bar; t += beat) {
                 int px = x(t);
                 if (px < 46 || px >= getWidth())
@@ -109,7 +129,11 @@ class Roll : public Component {
             g.fillRect(x(tick), 20, 2, getHeight() - 20);
         }
     }
+    std::vector<int> auditionChord;
     void off() {
+        for (int pitch : auditionChord)
+            proc.keys.noteOff(1, pitch, 0);
+        auditionChord.clear();
         if (held >= 0)
             proc.keys.noteOff(1, held, 0);
         held = -1;
@@ -136,6 +160,21 @@ class Roll : public Component {
             return;
         }
         if (e.y < 20) {
+            int barIndex = t / view.s.bar();
+            if (editChord && view.s[Harmony] && e.x >= max(46, x(barIndex * view.s.bar())) + 21) {
+                if (e.mods.isRightButtonDown()) {
+                    off();
+                    auto chord = chordAt(view, ScaleMap(view.s), barIndex);
+                    for (int interval : {0, chord.third, chord.fifth})
+                        if (interval >= 0) {
+                            int key = 48 + chord.root + interval;
+                            auditionChord.push_back(key);
+                            proc.keys.noteOn(1, key, .62f);
+                        }
+                } else
+                    editChord(barIndex);
+                return;
+            }
             auto p = view;
             p.s[Protected] ^= 1 << (t / p.s.bar());
             commit(p);
