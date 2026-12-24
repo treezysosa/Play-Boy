@@ -57,7 +57,7 @@ struct Panel final : Component, private Timer {
     std::deque<Bank> undo, redo, history;
     std::unique_ptr<FileChooser> chooser;
     String status = "Ready";
-    int rev = 0, preset = 0, drag = -1, initial = 0, scroll = 0, lastSent = 0;
+    int rev = 0, preset = -1, drag = -1, initial = 0, scroll = 0, lastSent = 0;
     bool led = false, dragFile = false;
     File prefs = File::getSpecialLocation(File::userApplicationDataDirectory)
                      .getChildFile("PLAY BOY/Favourites.txt");
@@ -249,7 +249,10 @@ struct Panel final : Component, private Timer {
         menu(list, [this, id](int i) { change(id, i); }, pat().s[id]);
     }
     void presets() {
-        StringArray list{"Toggle favourite for " + name(preset)};
+        StringArray list;
+        int last = preset;
+        if (last >= 0)
+            list.add("Toggle favourite for " + name(last));
         std::vector<int> ids;
         for (int pass : {1, 0})
             for (int i = 0; i < 54; i++)
@@ -257,11 +260,11 @@ struct Panel final : Component, private Timer {
                     list.add((pass ? "* " : "") + name(i));
                     ids.push_back(i);
                 }
-        menu(list, [this, ids](int i) {
-            if (i)
-                factoryLoad(ids[i - 1]);
+        menu(list, [this, ids, last](int i) {
+            if (i || last < 0)
+                factoryLoad(ids[i - (last >= 0 ? 1 : 0)]);
             else {
-                auto n = name(preset);
+                auto n = name(last);
                 if (favourites.contains(n))
                     favourites.removeString(n);
                 else
@@ -483,6 +486,36 @@ struct Panel final : Component, private Timer {
         transform(p, Action(i), roll.grid, roll.selection);
         apply(p);
     }
+    Rectangle<int> hover, pressed;
+    void mouseMove(const MouseEvent &e) override {
+        Rectangle<int> target;
+        int knob = -1;
+        for (const auto &b : buttons)
+            if (b.r.contains(e.getPosition())) {
+                target = b.r;
+                knob = b.knob;
+                break;
+            }
+        if (hover == target)
+            return;
+        repaint(hover.expanded(3));
+        hover = target;
+        repaint(hover.expanded(3));
+        setMouseCursor(hover.isEmpty() ? MouseCursor::NormalCursor
+                       : knob >= 0     ? MouseCursor::UpDownResizeCursor
+                                       : MouseCursor::PointingHandCursor);
+    }
+    void mouseExit(const MouseEvent &) override {
+        repaint(hover.expanded(3));
+        hover = {};
+    }
+    void mouseUp(const MouseEvent &e) override {
+        repaint(pressed.expanded(3));
+        pressed = {};
+        drag = -1;
+        dragFile = false;
+        mouseMove(e);
+    }
     void paint(Graphics &g) override {
         ScopedLock lock(proc.state);
         buttons.clear();
@@ -504,8 +537,20 @@ struct Panel final : Component, private Timer {
         };
         auto button = [&](int x, int y, int w, int h, String title, Fn fn, int rgb = 0, int knob = -1) {
             Rectangle<int> r{x, y, w, h};
-            metal(r, rgb ? rgb : accent, 5);
-            label(g, title, r.reduced(3), h > 36 ? 16 : 13, rgb == green ? 0x10131f : 0xf1f2f6);
+            auto face = r.translated(0, pressed == r ? 2 : 0);
+            if (rgb == green) {
+                g.setColour(ink(green).withAlpha(.22f));
+                g.fillRoundedRectangle(r.expanded(2).toFloat(), 7);
+            }
+            metal(face, rgb ? rgb : accent, 5);
+            if (hover == r || pressed == r) {
+                g.setColour(pressed == r ? Colours::black.withAlpha(.2f)
+                                         : Colours::white.withAlpha(.12f));
+                g.fillRoundedRectangle(face.toFloat(), 5);
+                g.setColour(ink(0xf1f2f6));
+                g.drawRoundedRectangle(face.toFloat(), 5, 1);
+            }
+            label(g, title, face.reduced(3), h > 36 ? 16 : 13, rgb == green ? 0x10131f : 0xf1f2f6);
             buttons.push_back({r, fn, knob});
         };
         metal(getLocalBounds(), 0xb8bbc5, 11);
@@ -525,21 +570,35 @@ struct Panel final : Component, private Timer {
         crown.lineTo(68, 54);
         crown.lineTo(32, 54);
         crown.closeSubPath();
-        g.setColour(ink(0xe8b541));
+        ColourGradient gold(ink(0xffefae), 0, 15, ink(0xa66411), 0, 54, false);
+        gold.addColour(.55, ink(0xe8b541));
+        g.setGradientFill(gold);
         g.fillPath(crown);
         g.setColour(ink(0x714c14));
         g.strokePath(crown, PathStrokeType(2));
+        g.setColour(ink(0xffdf81));
+        g.drawLine(33, 49, 67, 49, 2);
+        for (float x : {40.f, 50.f, 60.f}) {
+            g.setColour(ink(0x794506));
+            g.fillEllipse(x - 2, 40, 4, 4);
+        }
         label(g, "PLAY BOY", {81, 9, 202, 44}, 43, 0x111321);
         label(g, "PLAY BOY", {80, 7, 202, 44}, 43, 0xeeeeff);
         label(g, "MIDI MELODY GENERATOR  /  VST3", {74, 51, 213, 16}, 12, panel);
-        button(305, 21, 32, 36, "<", [this] { factoryLoad((preset + 53) % 54); });
-        button(343, 21, 215, 36, "PRESETS  /  " + genres[s[Genre]], [this] { presets(); }, panel);
+        label(g, preset < 0 ? "FACTORY PRESETS" : "LAST FACTORY PRESET", {345, 3, 210, 16}, 11, panel);
+        button(305, 21, 32, 36, "<", [this] { factoryLoad(preset < 0 ? 53 : (preset + 53) % 54); });
+        button(
+            343, 21, 215, 36,
+            preset < 0 ? String("Browse presets")
+                       : (favourites.contains(name(preset)) ? "* " : "") + name(preset),
+            [this] { presets(); }, panel);
         button(564, 21, 32, 36, ">", [this] { factoryLoad((preset + 1) % 54); });
         metal({611, 18, 255, 42}, panel, 6);
         label(g, "MIDI OUT", {630, 20, 65, 38}, 12);
         g.setColour(ink(led ? green : bank.output ? 0xe8b541 : 0x565964));
         g.fillEllipse(620, 34, 9, 9);
         label(g, genres[s[Genre]], {697, 20, 162, 38}, 15);
+        label(g, "Create the melody. Play it your way.", {610, 62, 258, 15}, 12, panel);
         button(881, 21, 83, 36, "SAVE", [this] { file(1); });
         button(971, 21, 83, 36, "LOAD", [this] { file(0); });
         button(1061, 21, 116, 36, "SETTINGS", [this] { advanced(); });
@@ -611,6 +670,10 @@ struct Panel final : Component, private Timer {
             Rectangle<int> r{x, y, w, d + 39};
             label(g, title, {x, y, w, 17}, 12);
             int cx = r.getCentreX(), cy = y + 19 + d / 2;
+            if (r == hover || r == pressed) {
+                g.setColour(ink(0x54e8b5));
+                g.drawEllipse(cx - d * .61f, cy - d * .61f, d * 1.22f, d * 1.22f, 1.f);
+            }
             metal({cx - d / 2, cy - d / 2, d, d}, 0x8d919f, d / 2.f);
             float a = 4.8f * val / maximum - 2.4f;
             Path arc;
@@ -669,9 +732,17 @@ struct Panel final : Component, private Timer {
         });
         button(240, 250, 42, 26, "+", [this] { roll.zoom = min(16, roll.zoom * 2); });
         button(288, 250, 60, 26, "FIT", [this] { roll.fit(); });
-        button(354, 250, 116, 26, "Grid " + String(roll.grid), [this] {
-            menu({"Free", "1/32", "1/16", "1/8 triplet", "1/8", "1/4"},
-                 [this](int i) { roll.grid = std::array<int, 6>{1, 120, 240, 320, 480, 960}[i]; });
+        static constexpr std::array<int, 6> steps{1, 120, 240, 320, 480, 960};
+        static const StringArray grids{"Free", "1/32", "1/16", "1/8 triplet", "1/8", "1/4"};
+        int currentGrid = int(std::find(steps.begin(), steps.end(), roll.grid) - steps.begin());
+        button(354, 250, 116, 26, "Grid  " + grids[currentGrid], [this, currentGrid] {
+            menu(
+                grids,
+                [this](int i) {
+                    roll.grid = steps[i];
+                    roll.repaint();
+                },
+                currentGrid);
         });
         button(
             476, 250, 114, 26, "Scale snap", [this] { roll.snap = !roll.snap; }, roll.snap ? green : 0);
@@ -693,15 +764,27 @@ struct Panel final : Component, private Timer {
                         apply(history[j].current(), true);
                 });
         });
-        label(g, "GENRE", {1024, 88, 155, 20}, 15);
-        button(1025, 114, 153, 22, "Up", [this] { scroll = max(0, scroll - 1); });
-        for (int i = 0; i < 16; i++) {
+        label(g, "GENRE BANK", {1024, 88, 155, 20}, 14);
+        button(1025, 114, 153, 22, "Scroll up", [this] { scroll = max(0, scroll - 1); }, 0x4149a8);
+        for (int i = 0; i < 16; ++i) {
             int id = i + scroll;
-            button(
-                1025, 142 + i * 31, 153, 27, genres[id], [this, id] { change(Genre, id); },
-                s[Genre] == id ? accent : 0x151822);
+            Rectangle<int> row{1025, 142 + i * 31, 153, 28};
+            bool chosen = s[Genre] == id;
+            if (chosen)
+                metal(row, accent, 4);
+            else {
+                g.setColour(ink(row == hover ? 0x393950 : 0x171924));
+                g.fillRoundedRectangle(row.toFloat(), 4);
+            }
+            label(g, String(id + 1).paddedLeft('0', 2), row.withWidth(27), 11,
+                  chosen ? 0xffffff : 0xa8a4d5);
+            g.setColour(ink(0xf1f2f6));
+            g.setFont(Font(FontOptions(13, Font::bold)));
+            g.drawFittedText(genres[id], row.withTrimmedLeft(29).withTrimmedRight(4),
+                             Justification::centredLeft, 1);
+            buttons.push_back({row, [this, id] { change(Genre, id); }, -1});
         }
-        button(1025, 642, 153, 26, "Down", [this] { scroll = min(2, scroll + 1); });
+        button(1025, 642, 153, 26, "Scroll down", [this] { scroll = min(2, scroll + 1); }, 0x4149a8);
         metal({191, 570, 813, 39}, panel, 6);
         button(
             197, 575, 83, 28, "PIANO",
@@ -743,12 +826,22 @@ struct Panel final : Component, private Timer {
             },
             panel);
         metal({16, 757, 1168, 31}, 0x10131f, 5);
+        auto field = [&](int x, int w, String title, int color = 0xf1f2f6) {
+            label(g, title, {x + 2, 759, w - 4, 26}, 13, color);
+            g.setColour(ink(0x383a50));
+            g.drawVerticalLine(x + w, 763, 782);
+        };
+        field(20, 65, "v1.0.0", 0xb8bbc5);
+        field(85, 153, genres[s[Genre]]);
+        field(238, 110, String(s.bars()) + " bars  " + String(s[Num]) + "/" + String(s[Den]));
+        field(348, 70, s[Song] ? "SONG" : "LOOP");
+        field(418, 88, String(int(pat().notes.size())) + " notes");
+        field(506, 116, String(tempo(), 1) + " BPM");
+        field(622, 340, status, status.startsWith("Blocked") ? 0xe8b541 : green);
         label(g,
-              "v1.0.0    /    " + genres[s[Genre]] + "    /    " + String(s.bars()) + " bars    /    " +
-                  (s[Song] ? "Song" : "Loop") + "    /    " + String(int(pat().notes.size())) +
-                  " notes    /    " + String(tempo(), 1) + " BPM    /    " + status + "    /    MIDI " +
-                  (bank.output ? "enabled" : "off") + "   " + String(proc.sent.load()) + " events",
-              {22, 759, 1156, 26}, 14);
+              (bank.output ? "MIDI CH " + String(bank.channel) : String("MIDI OFF")) + "   /   " +
+                  String(proc.sent.load()) + " events",
+              {964, 759, 213, 26}, 13, bank.output ? green : 0xb8bbc5);
     }
     void mouseDown(const MouseEvent &e) override {
         ScopedLock lock(proc.state);
@@ -756,6 +849,7 @@ struct Panel final : Component, private Timer {
         dragFile = false;
         for (auto b : buttons)
             if (b.r.contains(e.getPosition())) {
+                pressed = b.r;
                 drag = b.knob;
                 if (drag >= 0) {
                     remember();

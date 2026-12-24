@@ -19,7 +19,7 @@ jobs:
           name: PlayBoy-Windows-x64
           path: |
             Output/*.exe
-            build/Editor.png
+            build/Editor*.png
             build/PlayBoy_artefacts/Release/VST3/PLAY BOY.vst3/
             README.md
           if-no-files-found: error

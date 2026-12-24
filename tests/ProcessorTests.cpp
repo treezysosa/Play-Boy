@@ -314,6 +314,14 @@ int main(int argc, char **argv) {
             editor->setSize(w, w * 2 / 3);
             auto snapshot = editor->createComponentSnapshot(editor->getLocalBounds());
             CHECK(snapshot.getWidth() == w && snapshot.getHeight() == w * 2 / 3);
+            // Check that the scaled panel still covers the controls near both corners.
+            for (auto point : {Point<int>(96, 120), Point<int>(1130, 710)}) {
+                auto pixel = snapshot.getPixelAt(point.x * w / 1200, point.y * w / 1200);
+                CHECK(pixel.isOpaque() && pixel.getBrightness() > 0.15f);
+            }
+            FileOutputStream preview(
+                File::getCurrentWorkingDirectory().getChildFile("Editor-" + String(w) + ".png"));
+            CHECK(preview.openedOk() && PNGImageFormat().writeImageToStream(snapshot, preview));
         }
     }
     processor.prepareToPlay(48000, 512);

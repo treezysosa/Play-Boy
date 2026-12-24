@@ -40,6 +40,8 @@ class Roll : public Component {
     void paint(Graphics &g) override {
         g.fillAll(ink(0x10131f));
         int bottom = getHeight() - 44;
+        label(g, "BAR", {0, 0, 45, 19}, 11, 0xb8bbc5);
+        label(g, "VEL", {0, bottom, 45, 44}, 11, 0xb8bbc5);
         for (int i = 0; i < rows; i++) {
             int p = top - i;
             bool dark = MidiMessage::isMidiNoteBlack(p);
@@ -52,27 +54,54 @@ class Roll : public Component {
                 label(g, MidiMessage::getMidiNoteName(p, true, true, 3), {0, y(p), 44, h}, 11, 0x10131f);
         }
         int bar = view.s.bar(), beat = 3840 / view.s[Den];
-        for (int t = 0; t < view.s.length(); t += max(1, beat / 4)) {
-            int px = x(t);
-            if (px < 46 || px >= getWidth())
-                continue;
-            g.setColour(ink(t % bar == 0 ? 0x887ea8 : t % beat == 0 ? 0x514567 : 0x352f49));
-            g.drawVerticalLine(px, 20, float(getHeight()));
-            if (t % bar == 0)
-                label(g, String(1 + t / bar), {px, 0, 24, 19}, 13,
-                      (view.s[Protected] >> (t / bar)) & 1 ? 0xe8b541 : 0xf1f2f6);
+        const int first = offset / bar;
+        const int last = min(view.s.bars() - 1, timeAt(getWidth() - 1) / bar);
+        if (grid > 1 && width() * grid >= 3) {
+            g.setColour(ink(0x403858));
+            for (int t = (offset + grid - 1) / grid * grid; t <= timeAt(getWidth() - 1); t += grid)
+                g.drawVerticalLine(x(t), 20, float(bottom));
         }
+        for (int n = first; n <= last; ++n) {
+            int left = max(46, x(n * bar)), right = min(getWidth(), x((n + 1) * bar));
+            bool locked = (view.s[Protected] >> n) & 1;
+            g.setColour(locked ? ink(0x654816) : ink(n % 2 ? 0x302d49 : 0x242338));
+            g.fillRect(left, 0, right - left, 19);
+            if (locked) {
+                g.setColour(ink(0xe8b541).withAlpha(.11f));
+                g.fillRect(left, 20, right - left, bottom - 20);
+            }
+            if (right - left >= 18)
+                label(g, String(n + 1), {left, 0, 25, 19}, 13, locked ? 0xffde85 : 0xf1f2f6);
+            for (int t = n * bar; t < (n + 1) * bar; t += beat) {
+                int px = x(t);
+                if (px < 46 || px >= getWidth())
+                    continue;
+                g.setColour(ink(t % bar == 0 ? 0x887ea8 : 0x554969));
+                g.drawVerticalLine(px, 20, float(getHeight()));
+            }
+        }
+        g.setColour(ink(0x676080));
+        g.drawHorizontalLine(bottom, 0, float(getWidth()));
         g.reduceClipRegion(46, 20, getWidth() - 46, getHeight() - 20);
         int i = 0;
         for (auto n : view.notes) {
             auto c = selection.count(i++) ? ink(0x54e8b5) : accent.brighter(.4f);
             int w = max(3, x(n.end()) - x(n.start) - 1);
             g.setColour(c);
-            if (n.pitch <= top && n.pitch > top - rows)
-                g.fillRoundedRectangle(float(x(n.start)), float(y(n.pitch)), float(w),
-                                       max(2.f, height() - 1), 2.f);
+            if (n.pitch <= top && n.pitch > top - rows) {
+                Rectangle<float> note(float(x(n.start)), float(y(n.pitch)), float(w),
+                                      max(2.f, height() - 1));
+                g.fillRoundedRectangle(note, 1.5f);
+                if (w > 27 && height() >= 11)
+                    label(g, MidiMessage::getMidiNoteName(n.pitch, true, true, 3), note.toNearestInt(),
+                          10, 0x10131f);
+                g.setColour(c.brighter(.45f));
+                g.drawHorizontalLine(y(n.pitch), note.getX() + 1, note.getRight() - 1);
+            }
+            g.setColour(c);
             int h = 1 + n.vel * 40 / 127;
-            g.fillRect(x(n.start), getHeight() - h, 4, h);
+            g.fillRect(x(n.start), getHeight() - h, 3, h);
+            g.fillEllipse(float(x(n.start) - 1), float(getHeight() - h - 1), 5, 4);
         }
         int tick = proc.cursor;
         if (tick >= 0) {
@@ -102,7 +131,8 @@ class Roll : public Component {
         hit = -1;
         int t = timeAt(e.x), pitch = pitchAt(e.y);
         if (e.x < 46) {
-            play(pitch);
+            if (e.y >= 20 && e.y < getHeight() - 44)
+                play(pitch);
             return;
         }
         if (e.y < 20) {
@@ -113,18 +143,25 @@ class Roll : public Component {
         }
         velocity = e.y >= getHeight() - 44;
         int i = 0;
+        int nearest = 6;
         for (auto n : view.notes) {
-            if (velocity ? abs(x(n.start) - e.x) < 6 : n.pitch == pitch && t >= n.start && t < n.end()) {
+            int distance = abs(x(n.start) + 1 - e.x);
+            if (velocity
+                    ? distance < nearest
+                    : n.pitch == pitch && e.x >= x(n.start) && e.x < max(x(n.start) + 3, x(n.end()))) {
+                nearest = distance;
                 hit = i;
                 // Leave a draggable body even for short notes at 16-bar zoom.
                 const int handle = clamp((x(n.end()) - x(n.start)) / 3, 1, 6);
                 resizing = !velocity && (e.mods.isAltDown() || x(n.end()) - e.x <= handle);
-                break;
+                if (!velocity)
+                    break;
             }
             ++i;
         }
         if (hit < 0) {
             selection.clear();
+            repaint();
             if (!velocity) {
                 auto p = view;
                 int start = t / grid * grid;
