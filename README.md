@@ -106,3 +106,11 @@ The grid selector uses musical divisions. Free removes subdivision lines and all
 When a requested octave would exceed MIDI pitch limits, the engine shifts the entire phrase by the smallest whole-octave adjustment that fits. This preserves relative intervals and pitch classes. Extremely wide custom scales can require additional octave shifts on individual notes. Existing saved notes stay intact. Regenerating earlier seeds at extreme octaves can produce different pitches after this correction.
 
 Quantize uses the last valid grid point if the nearest point would be the exclusive phrase end. Same-pitch collisions still follow the existing overlap rule. Repeat motif reads the first bar even when locked, skips protected destinations and leaves the pattern alone if bar one is empty. With a selection it copies only selected first-bar notes and retains later material subject to overlap handling. Unprotect a bar before shortening a pattern past it. If a meter change would move protected boundaries, unlock them before generating.
+
+## Release candidate checks
+
+The Windows workflow verifies the SHA-256 digest of the official [Tracktion pluginval 1.0.4](https://github.com/Tracktion/pluginval/releases/tag/v1.0.4) Windows download and runs strictness level 5 on the built VST3. This external tool runs only during validation. The VST3 runs offline. After installation, routing and removal checks, the workflow stages a candidate with the installer at the ZIP root, the bundle in Manual, and CTest and pluginval results in QA. BUILD.json records the revision and signing status.
+
+For a manual validator run in PowerShell 7, build Release and execute `./tests/ValidatePlugin.ps1` from the repository root. This downloads the validator. To check an extracted candidate on Windows, run `Get-FileHash .\PlayBoy-1.0.0-x64.exe` and compare the SHA-256 with the matching entry in SHA256SUMS.txt. The manifest detects changed files. Authenticity still depends on obtaining the archive from a trusted source.
+
+Release review must cover real FL Studio sessions on Windows 10 and 11, listening results, distribution rights and publisher signing. This workflow creates a test artifact only. It does not publish a GitHub release.

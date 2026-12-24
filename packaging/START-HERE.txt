@@ -1,0 +1,29 @@
+PLAY BOY 1.0.0  /  Windows x64 VST3  /  Test candidate
+Create the melody. Play it your way.
+
+This build is unsigned. Only install it if you trust its source.
+Back up existing projects and presets before replacing a previous build.
+
+1. Extract the ZIP and close your DAW.
+2. Run PlayBoy-1.0.0-x64.exe. For a manual installation instead, copy the
+   entire Manual\PLAY BOY.vst3 folder into C:\Program Files\Common Files\VST3.
+   Use one method only.
+3. In FL Studio open Options > Manage plugins > Find installed plugins.
+   Load PLAY BOY in a new project. Select a genre, press Generate, then
+   Play Preview. Stop playback before changing the routing.
+4. Export MIDI, open your target instrument's Piano Roll and import the
+   .mid file. Check pitch, timing and the final rest. See README.md for
+   live routing and project recall checks.
+5. To remove the installed version, close the DAW and uninstall PLAY BOY
+   from Windows Settings. For a manual install remove only the bundle
+   you copied. Save your .playboy banks separately.
+
+BUILD.json identifies the tested commit and workflow. SHA256SUMS.txt covers
+the extracted files except itself. Screenshots contains the editor previews.
+QA contains automated test results. The test runner uses Windows Server.
+Validation on Windows 10/11 with FL Studio, listening review and commercial
+licensing clearance remain open. Do not treat this package as a public release.
+
+When reporting a problem include the revision from BUILD.json, Windows and
+FL Studio versions, audio interface, sample rate, buffer size, preset, seed,
+meter, exact steps and expected versus observed result.
