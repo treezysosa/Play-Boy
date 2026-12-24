@@ -36,6 +36,20 @@ void checkMidi(const Pattern &p) {
     CHECK(file.at(i) == 255 && file.at(i + 1) == 47 && file.at(i + 2) == 0 && file.size() == i + 3);
 }
 int main() {
+    // Vary just one profile at a time. Preset seeds must not mask identical output.
+    for (auto field : {Genre, Mood, Style}) {
+        std::vector<Notes> outputs;
+        int count = field == Genre ? 18 : field == Mood ? 12 : 11;
+        for (int i = 0; i < count; ++i) {
+            Pattern sample;
+            sample.s[field] = i;
+            sample.s[Bars] = 2;
+            generate(sample);
+            CHECK(!sample.notes.empty());
+            CHECK(std::find(outputs.begin(), outputs.end(), sample.notes) == outputs.end());
+            outputs.push_back(sample.notes);
+        }
+    }
     for (int j = 0; j < 54; j++)
         for (int bars = 0; bars < 3; bars++)
             for (int mode : {0, 1})

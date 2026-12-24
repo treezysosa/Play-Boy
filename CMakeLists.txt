@@ -42,3 +42,4 @@ if(DEFINED ENV{GITHUB_ACTIONS} AND "$ENV{RUNNER_ENVIRONMENT}" STREQUAL "github-h
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
     VERBATIM)
 endif()
+add_test(NAME PlaybackStress COMMAND ProcessorTests --stress)

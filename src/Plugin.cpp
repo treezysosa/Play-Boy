@@ -95,6 +95,8 @@ struct Panel final : Component, private Timer {
         }
         repaint();
     }
+    int previousCursor = -1;
+    double previousTempo = -1;
     void timerCallback() override {
         ScopedLock lock(proc.state);
         if (rev != proc.revision) {
@@ -110,10 +112,18 @@ struct Panel final : Component, private Timer {
             led = now;
             repaint();
         }
-        roll.repaint();
-        keyboard.repaint();
-        repaint(380, 570, 190, 40);
-        repaint(0, 757, 1200, 43);
+        int cursor = proc.cursor;
+        if (cursor != previousCursor) {
+            roll.repaint();
+            keyboard.repaint();
+        }
+        if ((cursor < 0) != (previousCursor < 0))
+            repaint(380, 570, 190, 40);
+        previousCursor = cursor;
+        double bpm = tempo();
+        if (now || bpm != previousTempo)
+            repaint(0, 757, 1200, 43);
+        previousTempo = bpm;
     }
     void report(String msg) {
         status = msg;

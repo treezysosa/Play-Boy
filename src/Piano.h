@@ -17,8 +17,14 @@ struct Piano {
         attackDecay = exp(-19 / rate);
         clear();
     }
-    void clear() { voices.fill({}); }
+    bool silent = true;
+    void clear() {
+        voices.fill({});
+        silent = true;
+    }
     void note(int pitch, int velocity) {
+        if (velocity)
+            silent = false;
         Voice *free = &voices[0];
         for (auto &v : voices) {
             if (v.key == pitch)
@@ -30,9 +36,13 @@ struct Piano {
             *free = {pitch, 0, 440 * exp2((pitch - 69) / 12.) / rate, velocity / 127., 1, false};
     }
     float sample() {
+        if (silent)
+            return 0;
+        silent = true;
         double sum = 0;
         for (auto &v : voices)
             if (v.key >= 0) {
+                silent = false;
                 double x = v.phase * 6.283185307;
                 double value = sin(x) + .34 * sin(1.001 * x) + (.29 + .2 * v.hammer) * sin(x * 2.002);
                 if (v.step < .12)
@@ -46,7 +56,11 @@ struct Piano {
                 if (v.level < .0001)
                     v = {};
             }
-        return float(sum * .115);
+        // Soft knee for large simultaneous clusters. Leave quiet voices unchanged.
+        double level = std::abs(sum) * .115;
+        if (level <= .8)
+            return float(sum * .115);
+        return float(std::copysign(1. - .2 / (1. + 5. * (level - .8)), sum));
     }
 };
 } // namespace pb

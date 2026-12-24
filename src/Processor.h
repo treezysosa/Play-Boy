@@ -42,7 +42,7 @@ class Processor final : public AudioProcessor {
     Piano piano;
     double rate = 44100, tick = 0;
     size_t index = 0;
-    bool running = false, wasPlaying = false;
+    bool running = false, wasPlaying = false, flushAfterPrepare = false;
     int64_t expected = -1;
     std::array<bool, 128> sounding{};
     std::atomic<bool> lights[128]{};
@@ -54,6 +54,8 @@ class Processor final : public AudioProcessor {
         cursor = -1;
         index = 0;
         tick = 0;
+        // Releasing resources cannot send MIDI. Flush held notes on the next callback.
+        flushAfterPrepare = true;
         command = 0;
         wasPlaying = false;
         expected = -1;
@@ -62,6 +64,8 @@ class Processor final : public AudioProcessor {
         piano.clear();
         running = false;
         cursor = -1;
+        for (auto &light : lights)
+            light = false;
         command = 2;
     }
     void stop(MidiBuffer &m, int pos) {
@@ -122,6 +126,10 @@ class Processor final : public AudioProcessor {
                 changed = false;
             }
         }
+        if (flushAfterPrepare) {
+            stop(m, 0);
+            flushAfterPrepare = false;
+        }
         int cmd = command.exchange(0);
         if (!cmd && startFromHost)
             cmd = 1;
@@ -136,6 +144,8 @@ class Processor final : public AudioProcessor {
             bpm = 120;
         double speed = ppq * bpm / (60 * rate);
         float vol = gain.load() * .01f;
+        if (!running && piano.silent && input == incoming.end())
+            return;
         for (int i = 0; i < frames; i++) {
             while (input != incoming.end() && (*input).samplePosition <= i) {
                 auto event = *input;

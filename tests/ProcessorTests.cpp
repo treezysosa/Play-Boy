@@ -1,5 +1,7 @@
 #include "../src/Processor.h"
 #include <stdexcept>
+#include <iostream>
+#include <chrono>
 using namespace pb;
 #define CHECK(x)                                                                                        \
     if (!(x))                                                                                           \
@@ -111,10 +113,81 @@ void checkTransport() {
     p.setPlayHead(nullptr);
     p.processBlock(audio, m);
     CHECK(p.hostBpm == 0 && p.meter == 404);
+    p.command = 1;
+    m.clear();
+    p.processBlock(audio, m);
+    CHECK(m.getNumEvents() == 1 && (*m.begin()).getMessage().isNoteOn());
+    p.releaseResources();
+    p.prepareToPlay(44100, 512);
+    m.clear();
+    p.processBlock(audio, m);
+    CHECK(m.getNumEvents() == 1 && (*m.begin()).getMessage().isNoteOff());
+    CHECK((*m.begin()).getMessage().getChannel() == 3);
+}
+
+// Exercise real callback sizes and note lifetimes without an audio device.
+void stressPlayback() {
+    using Clock = std::chrono::steady_clock;
+    for (int rate : {44100, 48000, 96000})
+        for (int block : {64, 257, 1024}) {
+            Processor p;
+            p.prepareToPlay(rate, block);
+            auto &b = p.bank;
+            b.host = 0;
+            b.tempo = 240;
+            b.output = 1;
+            AudioBuffer<float> audio(2, block);
+            MidiBuffer m;
+            std::array<bool, 128> active{};
+            double seconds = 0;
+            int frames = 0, attacks = 0;
+            for (int genre = 0; genre < 18; genre++) {
+                b.current().s = factory(genre * 3);
+                b.current().s[Bars] = 0;
+                b.current().s[Density] = 90;
+                generate(b.current());
+                b.channel = 1 + genre % 16;
+                p.publish();
+                p.command = 1;
+                int iterations = rate * (genre == 0 ? 5 : 1) / block;
+                for (int i = 0; i <= iterations; i++) {
+                    m.clear();
+                    if (i == iterations)
+                        p.command = 2;
+                    auto start = Clock::now();
+                    p.processBlock(audio, m);
+                    seconds += std::chrono::duration<double>(Clock::now() - start).count();
+                    frames += block;
+                    for (auto event : m) {
+                        auto msg = event.getMessage();
+                        CHECK(event.samplePosition >= 0 && event.samplePosition < block);
+                        CHECK(msg.getChannel() == b.channel && msg.isNoteOnOrOff());
+                        auto &on = active[msg.getNoteNumber()];
+                        CHECK(on != msg.isNoteOn());
+                        on = msg.isNoteOn();
+                        if (on)
+                            ++attacks;
+                    }
+                    for (int j = 0; j < block; j++) {
+                        float sample = audio.getSample(0, j);
+                        CHECK(std::isfinite(sample) && std::abs(sample) <= 1.f);
+                        CHECK(sample == audio.getSample(1, j));
+                    }
+                }
+                CHECK(std::none_of(active.begin(), active.end(), [](bool v) { return v; }));
+            }
+            CHECK(attacks > 0);
+            std::cout << "Rate " << rate << " block " << block << " attacks " << attacks
+                      << " callback time / audio duration " << 100 * seconds * rate / frames << "%\n";
+        }
 }
 
 int main(int argc, char **argv) {
     ScopedJuceInitialiser_GUI init;
+    if (argc == 2 && String(argv[1]) == "--stress") {
+        stressPlayback();
+        return 0;
+    }
     if (argc == 2) {
         checkBundle(String::fromUTF8(argv[1]));
         return 0;
@@ -127,6 +200,11 @@ int main(int argc, char **argv) {
         auto image = editor->createComponentSnapshot(editor->getLocalBounds());
         FileOutputStream output(File::getCurrentWorkingDirectory().getChildFile("Editor.png"));
         CHECK(output.openedOk() && PNGImageFormat().writeImageToStream(image, output));
+        for (int w : {900, 1500, 1800, 2400}) {
+            editor->setSize(w, w * 2 / 3);
+            auto snapshot = editor->createComponentSnapshot(editor->getLocalBounds());
+            CHECK(snapshot.getWidth() == w && snapshot.getHeight() == w * 2 / 3);
+        }
     }
     processor.prepareToPlay(48000, 512);
     auto &b = processor.bank;
