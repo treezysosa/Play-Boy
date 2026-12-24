@@ -1,0 +1,44 @@
+PLAY BOY  |  Private test report  |  1.0.0
+
+Save a copy of this form for each test environment. Use a new project.
+Record PASS, FAIL, BLOCKED or SKIPPED beside each check. Nothing is sent
+automatically. Review the report before sharing it. Omit account names,
+personal file paths, licence information and private projects.
+
+SETUP
+Revision from BUILD.json or Check-PlayBoy.ps1
+Windows edition, build and display scale
+FL Studio version actually used
+Audio driver, sample rate and buffer size
+Install method and file check result
+Target instrument and version
+
+TEST RUN
+[ ] 01 Scan the plugin and open it. Resize the window. Check the edges,
+       key labels, controls and menus at your normal display scale.
+[ ] 02 Set the host to 120 BPM, 4/4. Select eight bars, Loop and Host.
+       Enable Hold, record the seed and generate twice. Compare the notes.
+       Each loop should take 16 seconds. Check Stop and MIDI Panic.
+[ ] 03 Switch to Song, turn Repeat song off and generate. Preview should
+       stop after one phrase. At 90 BPM eight bars take about 21.33 seconds.
+[ ] 04 Change a note and a velocity. Protect that bar and regenerate.
+       Check the protected edits, then undo and redo.
+[ ] 05 Export MIDI. Import it into an empty FLEX piano roll. Compare note
+       starts, durations and velocities. Record any trimmed final silence.
+[ ] 06 Try Copy MIDI with Explorer. Verify the pasted file can be imported.
+[ ] 07 Drag from Drag MIDI to a track. Record the exact target and outcome.
+[ ] 08 Where supported, match wrapper MIDI ports to an external VST.
+       Enable Live MIDI and Follow transport. Mute the built-in piano.
+       Check the destination plays, then stop, seek and bypass. Note hangs.
+[ ] 09 Save with different notes in slots A and G. Reopen the project
+       with G selected and verify both slots, locks and routing settings.
+[ ] 10 Listen to the three factory presets for your chosen genre. Record
+       the genre, preset, seed, key, scale and mode with each observation.
+       Note unwanted leaps, repetition, rhythmic gaps and phrase endings.
+
+ISSUE DETAILS (repeat for each failure)
+Check number and frequency
+Exact reproduction steps
+Expected result
+Observed result
+Workaround, if any

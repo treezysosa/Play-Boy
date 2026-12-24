@@ -3,7 +3,7 @@ $root = (New-Item -ItemType Directory -Path 'build/Candidate').FullName
 foreach ($folder in 'Manual','Screenshots','Notices','QA') {
     New-Item -ItemType Directory -Path (Join-Path $root $folder) | Out-Null
 }
-Copy-Item 'Output/PlayBoy-1.0.0-x64.exe','README.md','packaging/START-HERE.txt' $root
+Copy-Item 'Output/PlayBoy-1.0.0-x64.exe','README.md','packaging/START-HERE.txt','packaging/Check-PlayBoy.ps1','packaging/BETA-REPORT.txt' $root
 Copy-Item 'build/PlayBoy_artefacts/Release/VST3/PLAY BOY.vst3' "$root/Manual" -Recurse
 Copy-Item 'build/Editor*.png' "$root/Screenshots"
 Copy-Item 'build/_deps/juce-src/LICENSE.md' "$root/Notices/JUCE-LICENSE.md"

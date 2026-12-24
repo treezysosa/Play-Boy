@@ -114,3 +114,21 @@ The Windows workflow verifies the SHA-256 digest of the official [Tracktion plug
 For a manual validator run in PowerShell 7, build Release and execute `./tests/ValidatePlugin.ps1` from the repository root. This downloads the validator. To check an extracted candidate on Windows, run `Get-FileHash .\PlayBoy-1.0.0-x64.exe` and compare the SHA-256 with the matching entry in SHA256SUMS.txt. The manifest detects changed files. Authenticity still depends on obtaining the archive from a trusted source.
 
 Release review must cover real FL Studio sessions on Windows 10 and 11, listening results, distribution rights and publisher signing. This workflow creates a test artifact only. It does not publish a GitHub release.
+
+## Private beta
+
+Extract the complete candidate ZIP. Follow START-HERE.txt and use a copy of BETA-REPORT.txt to record each Windows and FL Studio configuration. Begin with a new project. The optional read-only check runs in 64-bit Windows PowerShell from the extracted folder.
+
+```powershell
+.\Check-PlayBoy.ps1
+```
+
+The default location is the system Common Files VST3 folder. To check a custom install, supply the full bundle directory and optionally the path to FL64.exe.
+
+```powershell
+.\Check-PlayBoy.ps1 -Bundle 'D:\VST3\PLAY BOY.vst3' -FLExecutable 'D:\Audio\FL Studio\FL64.exe'
+```
+
+The script compares the installer, plugin binary and metadata to the included manifest. **Match** means identical file contents. **Different** can indicate an older installation. **Missing** may indicate a custom path. **Not detected** means the specified executable or standard Image-Line folder did not yield a version. Use Help > About in FL Studio to confirm. The check neither runs the plugin nor verifies publisher identity. It does not transmit results or inspect projects. If your local policy prevents running the script, complete the report by hand. Do not change security settings for this check.
+
+Keep test reports private and remove personal details before sharing. Record actual Windows 10 and 11 sessions separately. Mark untested cases explicitly. Release review still needs listening results, distribution rights and publisher signing.

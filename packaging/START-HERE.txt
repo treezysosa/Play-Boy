@@ -27,3 +27,15 @@ licensing clearance remain open. Do not treat this package as a public release.
 When reporting a problem include the revision from BUILD.json, Windows and
 FL Studio versions, audio interface, sample rate, buffer size, preset, seed,
 meter, exact steps and expected versus observed result.
+
+OPTIONAL PRIVATE BETA CHECK
+After installing, open 64-bit Windows PowerShell in the extracted ZIP folder.
+Review Check-PlayBoy.ps1 before running it, then enter
+
+    .\Check-PlayBoy.ps1
+
+The check reads build information, Windows and FL Studio versions and
+file hashes. It makes no changes or network requests. If script execution
+is restricted, skip the script and fill in BETA-REPORT.txt manually.
+Use the version of FL Studio you actually tested if several are listed.
+A file match alone does not verify FL Studio compatibility.

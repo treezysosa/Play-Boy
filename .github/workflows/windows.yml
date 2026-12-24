@@ -19,6 +19,9 @@ jobs:
         run: cmake --build build --config Release --target CheckInstaller
       - name: Assemble the tested candidate
         run: ./packaging/Stage.ps1
+      - name: Check beta diagnostics with Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/BetaCheck.ps1
       - uses: actions/upload-artifact@v5
         with:
           name: PlayBoy-Windows-x64
