@@ -12,11 +12,14 @@ jobs:
       - run: ctest --test-dir build -C Release --output-on-failure
       - name: Package x64 installer
         run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer.iss'
+      - name: Install, verify binary hashes, route MIDI and uninstall
+        run: cmake --build build --config Release --target CheckInstaller
       - uses: actions/upload-artifact@v5
         with:
           name: PlayBoy-Windows-x64
           path: |
             Output/*.exe
             build/Editor.png
-            build/PlayBoy_artefacts/Release/VST3/
+            build/PlayBoy_artefacts/Release/VST3/PLAY BOY.vst3/
+            README.md
           if-no-files-found: error

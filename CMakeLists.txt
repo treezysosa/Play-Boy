@@ -36,3 +36,9 @@ if(DEFINED ENV{GITHUB_ACTIONS} AND "$ENV{RUNNER_ENVIRONMENT}" STREQUAL "github-h
   target_link_libraries(ClipboardTest PRIVATE shell32 user32)
   add_test(NAME ClipboardFileList COMMAND ClipboardTest)
 endif()
+if(DEFINED ENV{GITHUB_ACTIONS} AND "$ENV{RUNNER_ENVIRONMENT}" STREQUAL "github-hosted")
+  add_custom_target(CheckInstaller
+    COMMAND pwsh -NoProfile -File "${CMAKE_SOURCE_DIR}/tests/Installer.ps1" -TestHost "$<TARGET_FILE:ProcessorTests>"
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    VERBATIM)
+endif()

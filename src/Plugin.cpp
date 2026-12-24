@@ -1,5 +1,6 @@
 #include "Roll.h"
 #include <deque>
+#include <bitset>
 bool copyFileList(const wchar_t *, void *);
 namespace pb {
 const StringArray genres{"Hip Hop",
@@ -88,8 +89,10 @@ struct Panel final : Component, private Timer {
         roll.editing = false;
         roll.view = pat();
         roll.selection.clear();
-        if (fit)
+        if (fit) {
             roll.fit();
+            scroll = clamp(scroll, max(0, pat().s[Genre] - 15), min(2, pat().s[Genre]));
+        }
         repaint();
     }
     void timerCallback() override {
@@ -600,6 +603,14 @@ struct Panel final : Component, private Timer {
             int cx = r.getCentreX(), cy = y + 19 + d / 2;
             metal({cx - d / 2, cy - d / 2, d, d}, 0x8d919f, d / 2.f);
             float a = 4.8f * val / maximum - 2.4f;
+            Path arc;
+            arc.addCentredArc(cx, cy, d * .56f, d * .56f, 0, -2.4f, 2.4f, true);
+            g.setColour(ink(0x10131f));
+            g.strokePath(arc, PathStrokeType(3));
+            arc.clear();
+            arc.addCentredArc(cx, cy, d * .56f, d * .56f, 0, -2.4f, a, true);
+            g.setColour(ink(accent).brighter(.6f));
+            g.strokePath(arc, PathStrokeType(2));
             g.setColour(ink(accent));
             g.drawLine(cx, cy, cx + std::sin(a) * d * .44f, cy - std::cos(a) * d * .44f, 4);
             label(g, String(val) + (maximum == 100 ? "%" : ""), {x, y + d + 21, w, 16}, 12);
@@ -607,24 +618,27 @@ struct Panel final : Component, private Timer {
         };
         for (int i = 0; i < 8; i++)
             knob(195 + 76 * i, 145, 76, Swing + i,
-                 StringArray{"Swing", "Complexity", "Density", "Octave", "Humanize", "Motif rpt", "Sync",
-                             "Rest"}[i],
+                 StringArray{"Swing", "Complexity", "Density", "Octave", "Humanize", "Motif repeat",
+                             "Syncopation", "Rest"}[i],
                  s[Swing + i], i == 3 ? 8 : 100, 47);
         button(813, 91, 183, 29, "Harmony / " + StringArray{"Off", "Auto", "Custom"}[s[Harmony]],
                [this] { choose(Harmony, {"Off", "Auto", "Custom"}); });
-        button(813, 127, 183, 29, "Locks  /  " + String(s[Locks]) + "   + bars", [this] {
-            StringArray items{"Notes", "Rhythm", "Motif",    "Key",
-                              "Scale", "Octave", "Velocity", "Clear protected bars"};
-            for (int i = 0; i < 7; i++)
-                if (pat().s[Locks] & (1 << i))
-                    items.set(i, "Locked: " + items[i]);
-            menu(items, [this](int i) {
-                if (i == 7)
-                    change(Protected, 0);
-                else
-                    change(Locks, pat().s[Locks] ^ (1 << i));
-            });
-        });
+        button(813, 127, 183, 29,
+               "Locks  " + String(int(std::bitset<7>(s[Locks]).count())) + "     Bars  " +
+                   String(int(std::bitset<16>(s[Protected]).count())),
+               [this] {
+                   StringArray items{"Notes", "Rhythm", "Motif",    "Key",
+                                     "Scale", "Octave", "Velocity", "Clear protected bars"};
+                   for (int i = 0; i < 7; i++)
+                       if (pat().s[Locks] & (1 << i))
+                           items.set(i, "Locked: " + items[i]);
+                   menu(items, [this](int i) {
+                       if (i == 7)
+                           change(Protected, 0);
+                       else
+                           change(Locks, pat().s[Locks] ^ (1 << i));
+                   });
+               });
         button(
             813, 163, 183, 29, "Seed  " + String(s[Seed]),
             [this] {

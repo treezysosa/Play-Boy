@@ -82,3 +82,5 @@ The VST3Routing test loads the compiled bundle into a JUCE VST3 host. It checks 
 ## Distribution
 
 JUCE modules are dual licensed under AGPLv3 and commercial terms. Review [JUCE 8.0.6 licensing](https://github.com/juce-framework/JUCE/blob/8.0.6/LICENSE.md), bundled module notices, VST3 SDK terms and Inno Setup licensing before distributing. Choose a compatible licence and satisfy its source and notice obligations or obtain the necessary commercial rights. No commercial licence, signing identity or redistribution grant is supplied here. The piano uses procedural synthesis without sample assets.
+
+The hosted Windows workflow also installs the built package on a clean disposable runner, compares both installed bundle files against the build using SHA-256, runs the JUCE routing test against the installed plugin and checks that uninstall removes the bundle. This covers the Windows Server runner image. Consumer Windows 10/11 and FL Studio still require the checks above. The installer is unsigned.
