@@ -27,6 +27,10 @@ JUCE 8.0.6 supports a stereo synth with an event output bus. Its VST3 client for
 
 ## Editor
 
+PLAY BOY opens at 70% (840 × 560 logical pixels) or smaller when the desktop has less room. Click **SIZE** next to the logo to choose **Auto fit** or a preset from 50% to 100%. Try 60% (720 × 480) if FL Studio clips the bottom. This scales the entire editor, including the keyboard and footer. The piano roll + and − controls still zoom only the timeline.
+
+The SIZE menu saves your preference locally under %APPDATA%/PLAY BOY/EditorSize.txt. Opening on a smaller desktop can temporarily limit that preference to leave room for the host. Auto fit uses the current display when selected. The corner handle still supports manual resizing from 600 × 400 to 2400 × 1600. Dragging does not replace your saved menu preference.
+
 - Drag knobs vertically. Piano volume and power affect only local audio. The keyboard plays velocity-sensitive notes. The audition toggle controls roll clicks.
 - Click an empty grid cell to insert. Click a note to select it. Shift-click toggles group membership. Drag the body to move or the right edge to change length. Alt-drag anywhere on a short note to resize. Drag a velocity stem to set the selection's velocity. Right-click a note to delete. Click a bar number to protect or release that bar.
 - Scroll for pitch, Shift-scroll or use horizontal scrolling for time after zooming. Fit resets the horizontal view and frames the pitches. Grid values are ticks. Free uses one tick. Scale snap governs inserted and moved pitches. Quantize snaps starts. Duplicate adds a copy one grid interval later. Same-pitch overlaps are trimmed at the next onset.
@@ -87,7 +91,7 @@ The hosted Windows workflow also installs the built package on a clean disposabl
 
 ## Performance and test scope
 
-PlaybackStress exercises all 18 genre profiles at 44.1, 48 and 96 kHz with 64, 257 and 1024 sample buffers. It checks event order, MIDI channels, loop transitions, peak bounds, finite stereo audio and note releases after stopping. The Windows log reports elapsed callback time as a percentage of simulated audio duration. This average excludes the DAW, audio driver and UI. It cannot predict individual missed deadlines or system-wide CPU usage. Playback also checks audio device restart and renders the editor at five sizes from 900 × 600 to 2400 × 1600. The engine suite varies each genre, mood and style independently while holding seed and other inputs constant. Distinct output is a regression check. Musical quality still calls for listening in context.
+PlaybackStress exercises all 18 genre profiles at 44.1, 48 and 96 kHz with 64, 257 and 1024 sample buffers. It checks event order, MIDI channels, loop transitions, peak bounds, finite stereo audio and note releases after stopping. The Windows log reports elapsed callback time as a percentage of simulated audio duration. This average excludes the DAW, audio driver and UI. It cannot predict individual missed deadlines or system-wide CPU usage. Playback also checks audio device restart and renders the editor at twelve sizes from 600 × 400 to 2400 × 1600. The engine suite varies each genre, mood and style independently while holding seed and other inputs constant. Distinct output is a regression check. Musical quality still calls for listening in context.
 
 ### Project reopen and import checks
 
@@ -99,7 +103,7 @@ For an FL Studio comparison, save a fresh project with a different pattern in A 
 
 The header shows the last factory preset chosen in this editor session. An asterisk marks a favourite. The genre display shows the current slot's genre independently. The footer displays the pattern meter, transport mode, note count, tempo, status and outgoing channel. The MIDI counter represents events sent to the host buffer.
 
-The grid selector uses musical divisions. Free removes subdivision lines and allows single-tick timing edits. Beat and bar markers remain visible. Gold columns are protected bars. Zoom in to see pitch names on notes with enough space. Drag a velocity stem to adjust it. The build archive includes Windows snapshots at 900, 1200, 1500, 1800 and 2400 pixels wide for layout review.
+The grid selector uses musical divisions. Free removes subdivision lines and allows single-tick timing edits. Beat and bar markers remain visible. Gold columns are protected bars. Zoom in to see pitch names on notes with enough space. Drag a velocity stem to adjust it. The build archive includes Windows snapshots from 600 to 2400 pixels wide for layout review.
 
 ### Register and editing boundaries
 

@@ -306,11 +306,14 @@ int main(int argc, char **argv) {
     Processor processor;
     {
         std::unique_ptr<AudioProcessorEditor> editor(processor.createEditor());
-        CHECK(editor->getWidth() == 1200 && editor->getHeight() == 800);
+        CHECK(editor->getWidth() >= 600 && editor->getWidth() <= 840);
+        CHECK(editor->getWidth() * 2 == editor->getHeight() * 3);
+        CHECK(editor->getConstrainer()->getMinimumWidth() == 600);
+        CHECK(editor->getConstrainer()->getMinimumHeight() == 400);
         auto image = editor->createComponentSnapshot(editor->getLocalBounds());
         FileOutputStream output(File::getCurrentWorkingDirectory().getChildFile("Editor.png"));
         CHECK(output.openedOk() && PNGImageFormat().writeImageToStream(image, output));
-        for (int w : {900, 1500, 1800, 2400}) {
+        for (int w : {600, 660, 720, 780, 840, 900, 960, 1080, 1200, 1500, 1800, 2400}) {
             editor->setSize(w, w * 2 / 3);
             auto snapshot = editor->createComponentSnapshot(editor->getLocalBounds());
             CHECK(snapshot.getWidth() == w && snapshot.getHeight() == w * 2 / 3);

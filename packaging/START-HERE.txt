@@ -52,3 +52,8 @@ IF FL STUDIO REPORTED AN ERROR LOADING AN EARLIER BUILD
 5. If loading still fails, capture the exact error and plugin manager
    entry. Include the FL Studio version and Windows build. You can
    hide personal paths. Do not download individual DLLs from DLL sites.
+
+WINDOW SIZE
+Click SIZE beside the PLAY BOY logo. Auto fit opens at 70% or smaller.
+Try 60% (720 x 480) or 50% (600 x 400) when the bottom is cut off.
+The menu remembers the chosen size on this computer.

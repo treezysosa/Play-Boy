@@ -1,4 +1,5 @@
 #include "../src/Midi.h"
+#include "../src/EditorSize.h"
 #include "../src/Tools.h"
 #include "../src/Piano.h"
 #include <iostream>
@@ -118,6 +119,13 @@ void checkVoicePool() {
 }
 
 int main() {
+    CHECK(editorSize::initialPercent(1920, 1040, 0) == 70);
+    CHECK(editorSize::initialPercent(1366, 728, 0) == 70);
+    CHECK(editorSize::initialPercent(1024, 640, 0) == 62);
+    CHECK(editorSize::initialPercent(800, 560, 100) == 52);
+    CHECK(editorSize::initialPercent(1920, 1040, 55) == 55);
+    CHECK(editorSize::initialPercent(1920, 1040, 999) == 70);
+    CHECK(editorSize::initialPercent(640, 480, 0) == 50);
     checkRegisterAndGrid();
     checkEditBoundaries();
     checkVoicePool();

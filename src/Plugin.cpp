@@ -1,4 +1,5 @@
 #include "Roll.h"
+#include "EditorSize.h"
 #include <deque>
 #include <bitset>
 bool copyFileList(const wchar_t *, void *);
@@ -62,6 +63,30 @@ struct Panel final : Component, private Timer {
     File prefs = File::getSpecialLocation(File::userApplicationDataDirectory)
                      .getChildFile("PLAY BOY/Favourites.txt");
     StringArray favourites;
+    File sizePreference = prefs.getSiblingFile("EditorSize.txt");
+    std::function<void(int)> resizeWindow;
+    void chooseWindowSize() {
+        StringArray choices{"Auto fit"};
+        int checked = 0;
+        const int saved = sizePreference.loadFileAsString().getIntValue();
+        for (int percent : editorSize::percentages) {
+            if (!percent)
+                continue;
+            if (saved == percent)
+                checked = choices.size();
+            choices.add(String(percent) + "%    " + String(12 * percent) + " x " + String(8 * percent));
+        }
+        menu(
+            choices,
+            [this](int index) {
+                int percent = editorSize::percentages[index];
+                sizePreference.getParentDirectory().createDirectory();
+                bool stored = sizePreference.replaceWithText(String(percent));
+                resizeWindow(percent);
+                report(stored ? "Window size saved" : "Size changed for this session only");
+            },
+            checked);
+    }
     Pattern &pat() { return bank.current(); }
     Panel(Processor &p) : proc(p), bank(p.bank), roll(p), keyboard(p) {
         ScopedLock lock(proc.state);
@@ -593,14 +618,17 @@ struct Panel final : Component, private Timer {
         label(g, "PLAY BOY", {81, 9, 202, 44}, 43, 0x111321);
         label(g, "PLAY BOY", {80, 7, 202, 44}, 43, 0xeeeeff);
         label(g, "MIDI MELODY GENERATOR  /  VST3", {74, 51, 213, 16}, 12, panel);
-        label(g, preset < 0 ? "FACTORY PRESETS" : "LAST FACTORY PRESET", {345, 3, 210, 16}, 11, panel);
-        button(305, 21, 32, 36, "<", [this] { factoryLoad(preset < 0 ? 53 : (preset + 53) % 54); });
         button(
-            343, 21, 215, 36,
+            292, 21, 84, 36, "SIZE " + String(juce::roundToInt(getParentWidth() / 12.0)) + "%",
+            [this] { chooseWindowSize(); }, 0x4149a8);
+        label(g, preset < 0 ? "FACTORY PRESETS" : "LAST FACTORY PRESET", {400, 3, 178, 16}, 11, panel);
+        button(383, 21, 28, 36, "<", [this] { factoryLoad(preset < 0 ? 53 : (preset + 53) % 54); });
+        button(
+            417, 21, 145, 36,
             preset < 0 ? String("Browse presets")
                        : (favourites.contains(name(preset)) ? "* " : "") + name(preset),
             [this] { presets(); }, panel);
-        button(564, 21, 32, 36, ">", [this] { factoryLoad((preset + 1) % 54); });
+        button(568, 21, 28, 36, ">", [this] { factoryLoad((preset + 1) % 54); });
         metal({611, 18, 255, 42}, panel, 6);
         label(g, "MIDI OUT", {630, 20, 65, 38}, 12);
         g.setColour(ink(led ? green : bank.output ? 0xe8b541 : 0x565964));
@@ -899,18 +927,33 @@ struct Panel final : Component, private Timer {
 };
 class Editor final : public AudioProcessorEditor {
     Panel panel;
+    void fitScreen(int preference) {
+        const auto &displays = Desktop::getInstance().getDisplays();
+        auto *display = isShowing() ? displays.getDisplayForRect(getScreenBounds())
+                                    : displays.getDisplayForPoint(Desktop::getMousePosition());
+        auto area = display ? display->userArea : Rectangle<int>(1200, 800);
+        auto percent = editorSize::initialPercent(area.getWidth(), area.getHeight(), preference);
+        setSize(percent * 12, percent * 8);
+    }
 
   public:
     Editor(Processor &p) : AudioProcessorEditor(p), panel(p) {
         addAndMakeVisible(panel);
         panel.setSize(1200, 800);
         setResizable(true, true);
-        setResizeLimits(900, 600, 2400, 1600);
+        setResizeLimits(600, 400, 2400, 1600);
         getConstrainer()->setFixedAspectRatio(1.5);
-        setSize(1200, 800);
+        panel.resizeWindow = [this](int percent) {
+            if (percent)
+                setSize(12 * percent, 8 * percent);
+            else
+                fitScreen(0);
+        };
+        fitScreen(panel.sizePreference.loadFileAsString().getIntValue());
     }
     void resized() override {
         panel.setTransform(AffineTransform::scale(getWidth() / 1200.f, getHeight() / 800.f));
+        panel.repaint();
     }
 };
 AudioProcessorEditor *Processor::createEditor() {
