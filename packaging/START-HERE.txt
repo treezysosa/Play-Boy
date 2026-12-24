@@ -39,3 +39,16 @@ file hashes. It makes no changes or network requests. If script execution
 is restricted, skip the script and fill in BETA-REPORT.txt manually.
 Use the version of FL Studio you actually tested if several are listed.
 A file match alone does not verify FL Studio compatibility.
+
+IF FL STUDIO REPORTED AN ERROR LOADING AN EARLIER BUILD
+1. Save your project, close FL Studio and extract the entire new ZIP.
+2. Run PlayBoy-1.0.0-x64.exe to update the standard installation.
+   Do not copy the inner VST3 binary out of its bundle.
+3. In FL Studio open Options > Manage plugins. Enable Verify plugins,
+   Rescan plugins with errors and Rescan previously verified plugins.
+   Click Find installed plugins. Check that PLAY BOY appears as a synth.
+4. Try Channel Rack > + > More plugins in an empty project. PLAY BOY
+   is an instrument, so it belongs in the Channel Rack.
+5. If loading still fails, capture the exact error and plugin manager
+   entry. Include the FL Studio version and Windows build. You can
+   hide personal paths. Do not download individual DLLs from DLL sites.

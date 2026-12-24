@@ -8,7 +8,7 @@ Copy-Item 'build/PlayBoy_artefacts/Release/VST3/PLAY BOY.vst3' "$root/Manual" -R
 Copy-Item 'build/Editor*.png' "$root/Screenshots"
 Copy-Item 'build/_deps/juce-src/LICENSE.md' "$root/Notices/JUCE-LICENSE.md"
 Copy-Item 'build/_deps/juce-src/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt' "$root/Notices/VST3-SDK-LICENSE.txt"
-Copy-Item 'build/pluginval.log','build/pluginval-errors.log','build/Tests.xml' "$root/QA"
+Copy-Item 'build/pluginval.log','build/pluginval-errors.log','build/Dependencies.txt','build/Tests.xml' "$root/QA"
 @{
     version = '1.0.0'
     platform = 'Windows x64 VST3'
